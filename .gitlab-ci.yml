@@ -12,27 +12,26 @@ stages:
 format:
     stage: lint
     script:
-    - uv tree --only-dev
-    - ruff format --check src
+    - uv run ruff format --check src
 ruff:
     stage: lint
     script:
-    - ruff check .
+    - uv run ruff check .
 
 pydoclint:
     stage: lint
     script:
-    - pydoclint src
+    - uv run pydoclint src
 
 mypy:
   stage: lint
   script:
-    - mypy --install-types --non-interactive src
+    - uv run mypy --install-types --non-interactive src
 
 unittest:
     stage: test
     script:
-    - pytest --verbose
+    - uv run pytest --verbose
 
 .pages: &pages-base
   stage: docs
