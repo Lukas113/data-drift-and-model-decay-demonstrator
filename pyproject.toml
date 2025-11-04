@@ -1,58 +1,21 @@
 [project]
 name = "ddmd_demonstrator"
 description = """Demonstrator for the Data Drift and Model Decay project"""
-authors = [
-    { name = "Mathias Graf", email = "mathias.graf@fhnw.ch" },
-]
+authors = [{ name = "Mathias Graf", email = "mathias.graf@fhnw.ch" }]
 readme = "Readme.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = [
+    "fastapi>=0.121.0",
     "numpy >= 2.2.0",
+    "pillow>=12.0.0",
+    "pydantic>=2.12.3",
     "tomli >= 2.0.1",
 ]
-
-[project.optional-dependencies]
-    dev = [
-        
-        # Auto-formatters and static analysis
-        "ruff >= 0.14.1",
-        
-        # Static analysis
-        "mypy >= 1.15.0",
-        "mypy-extensions >= 1.0.0",
-        "pydoclint >= 0.6.6",
-        
-        # Test framework
-        "pytest >= 7.1.3",
-        "pytest-xdist >= 3.1.0",
-        
-        # Python documentation generator
-        "sphinx >= 5.2.1",
-        "sphinx-pyproject >= 0.1.0",
-        "sphinx_rtd_theme >= 1.0.0",
-        "sphinx_autodoc_typehints >= 1.19.4",
-        "sphinx-autodoc-defaultargs >= 0.1.2",
-        "sphinx-autodoc-annotation >= 1.0.post1",
-        
-        # Git pre-commit hooks
-        "pre-commit >= 3.3.0",
-        ]
 
 [build-system]
 requires = ["setuptools >= 56.0", "wheel", "versioneer[toml]"]
 build-backend = "setuptools.build_meta"
-
-[tool.black]
-# Black is the uncompromising Python code formatter.
-# https://github.com/psf/black
-line_length = 88
-
-[tool.isort]
-# A Python utility / library to sort Python imports.
-# https://pycqa.github.io/isort/
-profile = "black"
-known_third_party = "wandb"
 
 [tool.mypy]
 # Optional static typing for Python
@@ -88,23 +51,24 @@ target-version = "py312"
 line-length = 88
 exclude = ["src/ddmd_demonstrator/_version.py"]
 lint.ignore = [
-    "D105" # D105: do not enforce docstyle for magic methods
+    "D105", # D105: do not enforce docstyle for magic methods
 ]
 lint.select = [
     # Pycodestyle
     # pycodestyle is a tool to check your Python code against some of the style conventions in PEP 8.
     # https://beta.ruff.rs/docs/rules/#pycodestyle-e-w 
-    "E", "W",
+    "E",
+    "W",
 
     # pyflakes   
     # A simple program which checks Python source files for errors.
     # https://beta.ruff.rs/docs/rules/#pyflakes-f
-    "F", 
+    "F",
 
     # flake8-bugbear 
     # A plugin for flake8 finding likely bugs and design problems in your program. 
     # https://beta.ruff.rs/docs/rules/#flake8-bugbear-b
-    "B", 
+    "B",
 
     # flake8-comprehensions
     # A flake8 plugin that helps you write better list/set/dict comprehensions.
@@ -153,7 +117,8 @@ lint.select = [
     # Pylint
     # python code static checker
     # https://beta.ruff.rs/docs/rules/#pylint-pl
-    "PLE", "PLW",
+    "PLE",
+    "PLW",
 
     # flake8-errmsg
     # Flake8 checker for raw literals inside raises.
@@ -232,5 +197,27 @@ VCS = "git"
 style = "pep440"
 versionfile_source = "src/ddmd_demonstrator/_version.py"
 versionfile_build = "ddmd_demonstrator/_version.py"
-tag_prefix = "v" # tags have to look like this: "v1.2.3"
+tag_prefix = "v"                                         # tags have to look like this: "v1.2.3"
 parentdir_prefix = "ddmd_demonstrator-"
+
+[dependency-groups]
+dev = [
+    # Auto-formatters and static analysis
+    "ruff >= 0.14.1",
+    # Static analysis
+    "mypy >= 1.15.0",
+    "mypy-extensions >= 1.0.0",
+    "pydoclint >= 0.6.6",
+    # Test framework
+    "pytest>=8.4.2",
+    "pytest-xdist >= 3.1.0",
+    # Python documentation generator
+    "sphinx >= 5.2.1",
+    "sphinx-pyproject >= 0.1.0",
+    "sphinx_rtd_theme >= 1.0.0",
+    "sphinx_autodoc_typehints >= 1.19.4",
+    "sphinx-autodoc-defaultargs >= 0.1.2",
+    "sphinx-autodoc-annotation >= 1.0.post1",
+    # Git pre-commit hooks
+    "pre-commit >= 3.3.0",
+]
