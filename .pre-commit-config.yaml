@@ -4,9 +4,6 @@ repos:
     hooks:
     -   id: check-added-large-files
         args: [--maxkb=2048]
-    -   id: no-commit-to-branch
-        args: [--branch, main]
-
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.14.1
