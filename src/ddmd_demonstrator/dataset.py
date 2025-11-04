@@ -6,6 +6,7 @@ from typing import NewType
 
 from typing import override
 
+from collections.abc import Iterator
 from abc import ABC, abstractmethod
 from ddmd_demonstrator.tasks import (
     BoundingBox,
@@ -18,7 +19,7 @@ ImageID = NewType("ImageID", str)
 CategoryID = NewType("CategoryID", str)
 
 
-class DemonstratorDataset[T](ABC):
+class DemonstratorDataset[T_in, T_out](ABC):
     """Base class for demonstrator datasets."""
 
     @property
@@ -32,14 +33,26 @@ class DemonstratorDataset[T](ABC):
         """Longer, formal name of the dataset."""
 
     @abstractmethod
-    def __getitem__(self, index: int) -> T: ...
+    def __getitem__(self, index: int) -> tuple[T_in, T_out]: ...
 
     @abstractmethod
     def __len__(self) -> int: ...
 
+    def __iter__(self) -> Iterator[tuple[T_in, T_out]]:
+        self._current = 0
+        return self
+
+    def __next__(self) -> tuple[T_in, T_out]:
+        if self._current < len(self):
+            res = self[self._current]
+            self._current += 1
+            return res
+        else:
+            raise StopIteration()
+
 
 class ObjectDetectionDataset(
-    DemonstratorDataset[tuple[EvaluationImage, list[ObjectDetectionResult]]]
+    DemonstratorDataset[EvaluationImage, list[ObjectDetectionResult]]
 ):
     """Demonstrator dataset for object detection."""
 
@@ -64,7 +77,7 @@ class Coco128Dataset(ObjectDetectionDataset):
         }
         self.images: list[tuple[ImageID, Path]] = [
             (ImageID(str(img["id"])), root / img["file_name"])
-            for img in sorted(annotations["images"], key=lambda ann: ann['id'])
+            for img in sorted(annotations["images"], key=lambda ann: ann["id"])
         ]
 
         self.results: dict[ImageID, list[ObjectDetectionResult]] = {

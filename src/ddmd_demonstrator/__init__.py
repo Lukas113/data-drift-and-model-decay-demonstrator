@@ -1,4 +1,4 @@
-"""Demonstrator for the Data Drift and Model Decay project"""
+"""Demonstrator for the Data Drift and Model Decay project."""
 
 # mypy: allow_untyped_calls
 from . import _version
