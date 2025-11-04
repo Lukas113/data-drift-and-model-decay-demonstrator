@@ -11,6 +11,7 @@ stages:
 format:
     stage: lint
     script:
+    - uv tree --only-dev
     - ruff format --check src
 ruff:
     stage: lint
