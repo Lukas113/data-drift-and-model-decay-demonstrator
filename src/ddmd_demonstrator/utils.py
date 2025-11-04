@@ -1,12 +1,12 @@
 """Module containing utility functions."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from ddmd_demonstrator.dataset import DemonstratorDataset
 
 
 def batch[T_in, T_out](
     dataset: DemonstratorDataset[T_in, T_out], batchsize: int, drop_last: bool = False
-) -> Iterable[tuple[list[T_in], list[T_out]]]:
+) -> Iterable[tuple[Sequence[T_in], Sequence[T_out]]]:
     """Create batches of size n from an iterable of 2-tuples.
 
     Args:

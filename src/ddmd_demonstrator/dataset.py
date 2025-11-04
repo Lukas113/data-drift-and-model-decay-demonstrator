@@ -56,6 +56,10 @@ class ObjectDetectionDataset(
 ):
     """Demonstrator dataset for object detection."""
 
+    @abstractmethod
+    def get_categories(self) -> list[Category]:
+        """Get a list of all categories in the dataset."""
+
 
 class Coco128Dataset(ObjectDetectionDataset):
     """Coco 128 Dataset."""
@@ -69,7 +73,7 @@ class Coco128Dataset(ObjectDetectionDataset):
         """
         super().__init__()
         annotations = json.loads(annotations_path.read_text())
-        categories: dict[CategoryID, Category] = {
+        self._categories: dict[CategoryID, Category] = {
             CategoryID(str(cat["id"])): Category(
                 description=cat["name"], code=cat["id"]
             )
@@ -87,7 +91,7 @@ class Coco128Dataset(ObjectDetectionDataset):
             bb = ann["bbox"]
             res = ObjectDetectionResult(
                 confidence="groundtruth",
-                label=categories[CategoryID(str(ann["category_id"]))],
+                label=self._categories[CategoryID(str(ann["category_id"]))],
                 bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2] - bb[0], h=bb[3] - bb[1]),
             )
             self.results[ImageID(str(ann["image_id"]))].append(res)
@@ -101,6 +105,10 @@ class Coco128Dataset(ObjectDetectionDataset):
     @override
     def longname(self) -> str:
         return "128 Image subset of COCO 2017 train set"
+
+    @override
+    def get_categories(self) -> list[Category]:
+        return list(self._categories.values())
 
     @override
     def __len__(self) -> int:

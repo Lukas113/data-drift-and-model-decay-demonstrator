@@ -4,7 +4,9 @@ from ddmd_demonstrator.persistance import (
     create_db_and_tables,
     Dataset,
     ObjectDetectionEvalResult,
+    get_datasets,
 )
+
 from sqlmodel import create_engine, Session, select
 import pytest
 from sqlalchemy import Engine
@@ -17,17 +19,72 @@ def inmemory_engine() -> Engine:
     return engine
 
 
+def commit_dataset(dataset: Dataset, session: Session) -> None:
+    assert dataset.id is None
+
+    session.add(dataset)
+    session.commit()
+
+    session.refresh(dataset)
+
+
 def test_commit_dataset(inmemory_engine: Engine):
     with Session(inmemory_engine) as sess:
-        foo = Dataset(shortname="foo", longname="foooooooooooo")
-        assert foo.id is None
+        longname = "foooooooooooo"
+        ds = Dataset(shortname="foo", longname=longname)
+        commit_dataset(ds, sess)
+        assert ds.id is not None
 
-        sess.add(foo)
-        sess.commit()
+        datasets = get_datasets(sess)
+        assert len(datasets) == 1
+        assert datasets[0].shortname == "foo"
+        assert datasets[0].longname == longname
+        assert datasets[0].id is not None
 
-        sess.refresh(foo)
 
-        assert foo.id is not None
+def test_select_all_datasets(inmemory_engine: Engine):
+    with Session(inmemory_engine) as sess:
+        longname = "foooooooooooo"
+        first = Dataset(shortname="foo", longname=longname)
+        commit_dataset(first, sess)
+
+        res = get_datasets(sess)
+        assert isinstance(res, list)
+        assert len(res) == 1
+        assert res[0].longname == longname
+
+        second = Dataset(shortname="second", longname="second_longname")
+        commit_dataset(second, sess)
+
+        res = get_datasets(sess)
+        assert isinstance(res, list)
+        assert len(res) == 2
+
+
+def test_select_datasets_by_longname(inmemory_engine: Engine):
+    with Session(inmemory_engine) as sess:
+        fst_longname = "first_longname"
+        first = Dataset(shortname="foo", longname=fst_longname)
+        snd_longname = "second_longname"
+        second = Dataset(shortname="second", longname=snd_longname)
+        commit_dataset(first, sess)
+        commit_dataset(second, sess)
+
+        res = get_datasets(sess, longname=snd_longname)
+        assert isinstance(res, list)
+        assert len(res) == 1
+        assert res[0].longname == snd_longname
+        assert res[0].shortname == "second"
+
+        res = get_datasets(sess, longname=fst_longname)
+        assert isinstance(res, list)
+        assert len(res) == 1
+        assert res[0].longname == fst_longname
+        assert res[0].shortname == "foo"
+
+        res = get_datasets(sess, longname="no_such_name")
+        assert isinstance(res, list)
+        assert len(res) == 0
 
 
 def test_select_dataset(inmemory_engine: Engine):
