@@ -1,7 +1,7 @@
 default:
   image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
   before_script:
-  - uv pip install .[dev]
+  - uv pip install --system .[dev]
 
 stages:
 - lint
@@ -39,7 +39,7 @@ unittest:
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
   - apt-get install -y graphviz pcregrep
-  - uv pip install .[dev]
+  - uv pip install --system .[dev]
 
   script:
   - mkdir public
