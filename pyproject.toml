@@ -15,6 +15,28 @@ dependencies = [
     "tomli >= 2.0.1",
 ]
 
+[dependency-groups]
+dev = [
+    # Auto-formatters and static analysis
+    "ruff >= 0.14.1",
+    # Static analysis
+    "mypy >= 1.15.0",
+    "mypy-extensions >= 1.0.0",
+    "pydoclint >= 0.6.6",
+    # Test framework
+    "pytest>=8.4.2",
+    "pytest-xdist >= 3.1.0",
+    # Python documentation generator
+    "sphinx >= 5.2.1",
+    "sphinx-pyproject >= 0.1.0",
+    "sphinx_rtd_theme >= 1.0.0",
+    "sphinx_autodoc_typehints >= 1.19.4",
+    "sphinx-autodoc-defaultargs >= 0.1.2",
+    "sphinx-autodoc-annotation >= 1.0.post1",
+    # Git pre-commit hooks
+    "pre-commit >= 3.3.0",
+]
+
 [build-system]
 requires = ["setuptools >= 56.0", "wheel", "versioneer[toml]"]
 build-backend = "setuptools.build_meta"
@@ -202,24 +224,3 @@ versionfile_build = "ddmd_demonstrator/_version.py"
 tag_prefix = "v"                                         # tags have to look like this: "v1.2.3"
 parentdir_prefix = "ddmd_demonstrator-"
 
-[dependency-groups]
-dev = [
-    # Auto-formatters and static analysis
-    "ruff >= 0.14.1",
-    # Static analysis
-    "mypy >= 1.15.0",
-    "mypy-extensions >= 1.0.0",
-    "pydoclint >= 0.6.6",
-    # Test framework
-    "pytest>=8.4.2",
-    "pytest-xdist >= 3.1.0",
-    # Python documentation generator
-    "sphinx >= 5.2.1",
-    "sphinx-pyproject >= 0.1.0",
-    "sphinx_rtd_theme >= 1.0.0",
-    "sphinx_autodoc_typehints >= 1.19.4",
-    "sphinx-autodoc-defaultargs >= 0.1.2",
-    "sphinx-autodoc-annotation >= 1.0.post1",
-    # Git pre-commit hooks
-    "pre-commit >= 3.3.0",
-]
