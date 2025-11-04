@@ -52,10 +52,6 @@ pre-commit install
 ├── .pre-commit-config.yaml                   Pre-commit hook configuration
 ├── Readme.md                                 Top-level README for developers using this project
 ├── data                                      
-│   ├── external/                             Data from third party sources
-│   ├── interim/                              Intermediate data that has been transformed
-│   ├── processed/                            The final, cannonical data sets for modelling
-│   └── raw/                                  The original, immutable data dump
 ├── docs                                      Sphinx documentation for the package
 │   ├── Makefile                              Makefile to build documentation
 │   ├── make.bat                              Windows wrapper for make
@@ -64,12 +60,8 @@ pre-commit install
 │       ├── build/                            Generated documentation
 │       ├── conf.py                           Sphinx config file
 │       └── index.rst                         Top level documentation source
-├── models/                                   Trained and serialized models, model predictions, or model summaries
 ├── notebooks/                                Directory for jupyter notebooks
 ├── pyproject.toml                            Configuration file for package configuration as well as tools
-├── references/                               Data dictionaries, manuals, and all other explanatory materials.
-├── reports                                   Generated analysis as HTML, PDF, LaTeX, etc.
-│   └── figures/                              Generated graphics and figures to be used in reporting
 ├── setup.py                                  Installation information for pip
 ├── src                                       
 │   └── ddmd_demonstrator                     Package source code

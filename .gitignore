@@ -140,3 +140,4 @@ artifacts/
 
 # nodejs modules
 node_modules/
+data/COCO128/
