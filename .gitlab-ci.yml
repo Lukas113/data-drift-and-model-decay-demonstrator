@@ -1,0 +1,70 @@
+default:
+  image: python:3.12
+  before_script:
+  - pip install .[dev]
+
+stages:
+- lint
+- test
+- docs
+
+format:
+    stage: lint
+    script:
+    - ruff format --check src
+ruff:
+    stage: lint
+    script:
+    - ruff check .
+
+pydoclint:
+    stage: lint
+    script:
+    - pydoclint src
+
+mypy:
+  stage: lint
+  script:
+    - mypy --install-types --non-interactive src
+
+unittest:
+    stage: test
+    script:
+    - pytest --verbose
+
+.pages: &pages-base
+  stage: docs
+  before_script:
+  - export DEBIAN_FRONTEND=noninteractive
+  - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
+  - apt-get update
+  - apt-get install -y graphviz pcregrep
+  - pip install .[dev]
+
+  script:
+  - mkdir public
+  - cd docs
+  - make html SPHINXOPTS="-W --keep-going" # treat warnings as errors but continue
+  - (! pcregrep -Mr "..\s[a-zA-Z\-]+::" build/text) # make sure no unrendered rst blocks remain 
+  - cd ..
+  - mv docs/build/html/* public
+  # check if the gitlab pages url in Readme.md is correct
+  # preferably this would auto-update the url if it is incorrect, but this requires
+  # write permissions on the repository which would have to be manually set up for 
+  # each repository. Because of this it is only checked.
+  - (! grep -q '\[gitlab pages\](.*)' Readme.md || (grep -q "\[gitlab pages\]($CI_PAGES_URL)" Readme.md || echo "The link to the gitlab pages URL in Readme.md is wrong. Please change link to \`[gitlab pages]($CI_PAGES_URL)\`";false))
+
+test-pages:
+  <<: *pages-base
+
+  rules:
+  - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+
+pages:
+  <<: *pages-base
+  artifacts:
+    paths:
+      - public
+
+  rules:
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

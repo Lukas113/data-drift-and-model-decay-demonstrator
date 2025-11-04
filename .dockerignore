@@ -1,0 +1,4 @@
+# ignore singularity files 
+# (because they slow down the build by sending 
+# huge amounts of data to the docker daemon)
+*.sif

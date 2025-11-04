@@ -1,0 +1,236 @@
+[project]
+name = "ddmd_demonstrator"
+description = """Demonstrator for the Data Drift and Model Decay project"""
+authors = [
+    { name = "Mathias Graf", email = "mathias.graf@fhnw.ch" },
+]
+readme = "Readme.md"
+requires-python = ">=3.12"
+dynamic = ["version"]
+dependencies = [
+    "numpy >= 2.2.0",
+    "tomli >= 2.0.1",
+]
+
+[project.optional-dependencies]
+    dev = [
+        
+        # Auto-formatters and static analysis
+        "ruff >= 0.14.1",
+        
+        # Static analysis
+        "mypy >= 1.15.0",
+        "mypy-extensions >= 1.0.0",
+        "pydoclint >= 0.6.6",
+        
+        # Test framework
+        "pytest >= 7.1.3",
+        "pytest-xdist >= 3.1.0",
+        
+        # Python documentation generator
+        "sphinx >= 5.2.1",
+        "sphinx-pyproject >= 0.1.0",
+        "sphinx_rtd_theme >= 1.0.0",
+        "sphinx_autodoc_typehints >= 1.19.4",
+        "sphinx-autodoc-defaultargs >= 0.1.2",
+        "sphinx-autodoc-annotation >= 1.0.post1",
+        
+        # Git pre-commit hooks
+        "pre-commit >= 3.3.0",
+        ]
+
+[build-system]
+requires = ["setuptools >= 56.0", "wheel", "versioneer[toml]"]
+build-backend = "setuptools.build_meta"
+
+[tool.black]
+# Black is the uncompromising Python code formatter.
+# https://github.com/psf/black
+line_length = 88
+
+[tool.isort]
+# A Python utility / library to sort Python imports.
+# https://pycqa.github.io/isort/
+profile = "black"
+known_third_party = "wandb"
+
+[tool.mypy]
+# Optional static typing for Python
+# https://www.mypy-lang.org/
+ignore_missing_imports = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+strict_equality = true
+strict_concatenate = true
+check_untyped_defs = true
+disallow_subclassing_any = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+disallow_untyped_calls = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+
+[tool.pyright]
+# A full-featured, standards-based static type checker for Python.
+# https://github.com/microsoft/pyright
+reportImplicitStringConcatenation = true
+reportMissingParameterType = true
+reportMissingSuperCall = true
+reportUnnecessaryTypeIgnoreComment = true
+reportUnknownParameterType = true
+
+[tool.ruff]
+# An extremely fast Python linter, written in Rust.
+# https://github.com/charliermarsh/ruff
+target-version = "py312"
+line-length = 88
+exclude = ["src/ddmd_demonstrator/_version.py"]
+lint.ignore = [
+    "D105" # D105: do not enforce docstyle for magic methods
+]
+lint.select = [
+    # Pycodestyle
+    # pycodestyle is a tool to check your Python code against some of the style conventions in PEP 8.
+    # https://beta.ruff.rs/docs/rules/#pycodestyle-e-w 
+    "E", "W",
+
+    # pyflakes   
+    # A simple program which checks Python source files for errors.
+    # https://beta.ruff.rs/docs/rules/#pyflakes-f
+    "F", 
+
+    # flake8-bugbear 
+    # A plugin for flake8 finding likely bugs and design problems in your program. 
+    # https://beta.ruff.rs/docs/rules/#flake8-bugbear-b
+    "B", 
+
+    # flake8-comprehensions
+    # A flake8 plugin that helps you write better list/set/dict comprehensions.
+    # https://beta.ruff.rs/docs/rules/#flake8-comprehensions-c4
+    "C4",
+
+    # flake8-pie
+    # A flake 8 extension that implements misc.lints
+    # https://beta.ruff.rs/docs/rules/#flake8-pie-pie
+    "PIE",
+
+    # flake8-simplify
+    # A flake8 plugin that helps you simplify your code.
+    # https://beta.ruff.rs/docs/rules/#flake8-simplify-sim
+    "SIM",
+
+    # flake8-tidy-imports
+    # A flake8 plugin that helps you write tidier imports.
+    # https://beta.ruff.rs/docs/rules/#flake8-tidy-imports-tid
+    "TID",
+
+    # flake8-unused-arguments
+    # A flake8 plugin that checks for unused function arguments.
+    # https://beta.ruff.rs/docs/rules/#flake8-unused-arguments-arg
+    "ARG",
+
+    # eradicate
+    # eradicate removes commented-out code from Python files.
+    # https://beta.ruff.rs/docs/rules/#eradicate-era
+    "ERA",
+
+    # tryceratops
+    # A linter to manage your exception like a PRO!
+    # https://beta.ruff.rs/docs/rules/#tryceratops-try
+    "TRY",
+
+    # ruff specific rules
+    # https://beta.ruff.rs/docs/rules/#ruff-specific-rules-ruf
+    "RUF",
+
+    # flake8-pytest-style
+    # A flake8 plugin checking common style issues or inconsistencies with pytest-based tests.
+    # https://beta.ruff.rs/docs/rules/#flake8-pytest-style-pt
+    "PT",
+
+    # Pylint
+    # python code static checker
+    # https://beta.ruff.rs/docs/rules/#pylint-pl
+    "PLE", "PLW",
+
+    # flake8-errmsg
+    # Flake8 checker for raw literals inside raises.
+    # https://beta.ruff.rs/docs/rules/#flake8-errmsg-em
+    "EM",
+
+    # flake8-executable
+    # A Flake8 plugin for checking executable permissions and shebangs.
+    # https://beta.ruff.rs/docs/rules/#flake8-executable-exe
+    "EXE",
+
+    # flake8-import-conventions
+    # An opinionated plugin for Flake8 on how certain packages should be imported or aliased.
+    # https://beta.ruff.rs/docs/rules/#flake8-import-conventions-icn
+    "ICN",
+
+    # flake8-type-checking
+    # A flake8 plugin for managing type-checking imports & forward references
+    # https://beta.ruff.rs/docs/rules/#flake8-type-checking-tch
+    "TCH",
+
+    # pyupgrade
+    # A tool to automatically upgrade syntax for newer versions.
+    # https://beta.ruff.rs/docs/rules/#pyupgrade-up
+    "UP",
+
+    # numpy specific rules
+    # https://beta.ruff.rs/docs/rules/#numpy-specific-rules-npy
+    "NPY",
+
+    # pandas vet
+    # A flake8 plugin to lint pandas in an opinionated way
+    # https://beta.ruff.rs/docs/rules/#pandas-vet-pd
+    "PD",
+
+    # flake8-no-pep420
+    # A flake8 plugin to ban PEP-420 implicit namespace packages.
+    # https://beta.ruff.rs/docs/rules/#flake8-no-pep420-inp
+    "INP",
+
+    # pydocstyle
+    # pydocstyle is a static analysis tool for checking compliance with Python docstring conventions.
+    # https://docs.astral.sh/ruff/rules/#pydocstyle-d
+    "D",
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+# Ignore `D` rules everywhere except for the `src/` directory.
+"!src/**.py" = ["INP", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pydoclint]
+# Pydoclint is a Python docstring linter to check whether a docstring's
+# sections (arguments, returns, raises, ...) match the function signature or
+# function implementation.
+style = "google"
+exclude = "src/ddmd_demonstrator/_version.py"
+arg-type-hints-in-docstring = false
+arg-type-hints-in-signature = true
+allow-init-docstring = true
+skip-checking-raises = false
+check-return-types = false
+check-yield-types = false
+
+[tool.pytest.ini_options]
+# pytest: simple powerful testing with Python
+# https://docs.pytest.org/en/latest/
+testpaths = ["test"]
+
+[tool.versioneer]
+# Easy VCS-based management of project version strings
+# https://github.com/python-versioneer/python-versioneer
+VCS = "git"
+style = "pep440"
+versionfile_source = "src/ddmd_demonstrator/_version.py"
+versionfile_build = "ddmd_demonstrator/_version.py"
+tag_prefix = "v" # tags have to look like this: "v1.2.3"
+parentdir_prefix = "ddmd_demonstrator-"
