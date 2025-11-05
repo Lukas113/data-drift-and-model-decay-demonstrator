@@ -61,6 +61,9 @@ def get_datasets(session: Session, longname: str | None = None) -> list[Dataset]
         session: DB session
         longname: longname to select datasets by. If left empty, all datasets will be
                   returned.
+
+    Returns:
+        all matching datasets
     """
     stmt = select(Dataset)
     if longname is not None:
@@ -77,6 +80,9 @@ def get_models(session: Session, longname: str | None = None) -> list[Model]:
         session: DB session
         longname: longname to select model by. If left empty, all models will be
                   returned.
+
+    Returns:
+        all matching models
     """
     stmt = select(Model)
     if longname is not None:
@@ -93,6 +99,9 @@ def get_categories(session: Session, dataset_id: int | None = None) -> list[Cate
         session: DB session
         dataset_id: id to select dataset by. If left empty, all categories will be
                   returned.
+
+    Returns:
+        all categories or all categories of the respective dataset
     """
     stmt = select(Category)
     if dataset_id is not None:
@@ -111,8 +120,11 @@ def query_detection_result(
         session: DB session
         image_id: image_id to select (this is not a DB key but an identifier given by
                   the dataset
-        dataset_id: dataset_id (foreign key) to select
         model_id: model_id (foreign key) to select
+        dataset_id: dataset_id (foreign key) to select
+
+    Returns:
+        all results matching the criteria
     """
     stmt = select(ObjectDetectionEvalResult).where(
         ObjectDetectionEvalResult.image_id == image_id,
