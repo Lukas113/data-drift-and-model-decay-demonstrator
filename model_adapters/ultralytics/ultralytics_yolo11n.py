@@ -1,0 +1,58 @@
+from base64 import b64decode
+from flask import Flask, request
+from PIL import Image
+from typing import Any
+from io import BytesIO
+from PIL.Image import Image as PILImage
+from ultralytics import YOLO
+from ultralytics.engine.results import Results
+
+
+app = Flask(__name__)
+model = YOLO("yolo11n.pt")
+
+
+@app.route("/info")
+def info():
+    return {"shortname": "YOLO11n", "longname": "Ultralytics YOLO11n"}
+
+
+@app.route("/run", methods=["POST"])
+def run():
+    request_data = request.json
+    assert request_data is not None
+
+    # request body contains a batch of images
+    images = [decode_image(img["content"]) for img in request_data]
+
+    # run inference on images
+    results = model(images)
+
+    # postprocess results
+    return [convert_result(res) for res in results]
+
+
+def decode_image(base64_data: str) -> PILImage:
+    data = b64decode(base64_data.encode("ascii"))
+    with BytesIO(data) as buffer:
+        return Image.open(buffer).copy()
+
+
+def convert_result(result: Results) -> list[dict[str, Any]]:
+    assert result.boxes is not None
+
+    return [
+        {
+            "label": {
+                "code": (cls_int := int(cls_)),
+                "description": result.names[cls_int],
+            },
+            "confidence": float(conf),
+            "bbox": {
+                ident: float(coord) for ident, coord in zip("xywh", xywh, strict=True)
+            },
+        }
+        for conf, cls_, xywh in zip(
+            result.boxes.conf, result.boxes.cls, result.boxes.xywh, strict=True
+        )
+    ]
