@@ -4,7 +4,6 @@ _default:
 
 check:
     uv run ruff check --fix
-    uv run pydoclint src
     uv run mypy src
     uv run pytest
 

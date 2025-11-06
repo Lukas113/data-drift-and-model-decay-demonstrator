@@ -102,14 +102,17 @@ class ObjectDetectionModel:
         return result
 
     def run(
-        self, it: Sequence[EvaluationImage]
+        self, batch: Sequence[EvaluationImage]
     ) -> Sequence[Sequence[ObjectDetectionResult]]:
         """Run inference for a batch of data.
+
+        Args:
+            batch: batch of images to run inference for
 
         Returns:
             inference results
         """
-        data = json.dumps(it, default=pydantic_encoder).encode("ascii")
+        data = json.dumps(batch, default=pydantic_encoder).encode("ascii")
         headers = Headers({"Content-Type": "application/json"})
         response = httpx.post(self.url + "/run", content=data, headers=headers)
         response.raise_for_status()

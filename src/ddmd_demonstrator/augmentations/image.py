@@ -48,6 +48,9 @@ class ImageAugmentation(ABC):
     def __call__(self, image: EvaluationImage) -> EvaluationImage:
         """Apply the augmentation to an evaluation image.
 
+        Args:
+            image: image to apply the augmentation to
+
         Returns:
             new evaluation image with the augmentation applied to the content
         """

@@ -1,14 +1,14 @@
-from ddmd_demonstrator.tasks import EvaluationImage
 import pytest
 from pathlib import Path
 from ddmd_demonstrator.dataset import Coco128Dataset
+from ddmd_demonstrator.tasks import EvaluationImage
 
 
 @pytest.fixture
 def COCO128() -> Coco128Dataset:
     return Coco128Dataset(
-        root=Path("data/COCO128/val2017/"),
-        annotations_path=Path("data/COCO128/annotations/instances_val2017.json"),
+        root=Path("test/data/COCO128val/"),
+        annotations_path=Path("test/data/COCO128val/instances_val2017.json"),
     )
 
 
