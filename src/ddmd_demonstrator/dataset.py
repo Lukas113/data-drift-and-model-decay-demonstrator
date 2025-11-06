@@ -1,7 +1,7 @@
 """Datasets for evaluation tasks."""
 
 from pathlib import Path
-from collections.abc import Sequence, Iterable
+from collections.abc import Sequence, Iterable, Callable
 import json
 from typing import NewType
 
@@ -63,7 +63,10 @@ class ObjectDetectionDataset(
 
 
 def batch[T_in, T_out](
-    dataset: DemonstratorDataset[T_in, T_out], batchsize: int, drop_last: bool = False
+    dataset: DemonstratorDataset[T_in, T_out],
+    batchsize: int,
+    input_filter: Callable[[T_in], bool],
+    drop_last: bool = False,
 ) -> Iterable[tuple[Sequence[T_in], Sequence[T_out]]]:
     """Create batches of size n from an iterable of 2-tuples.
 
@@ -71,6 +74,7 @@ def batch[T_in, T_out](
         dataset: dataset to create batches from
         batchsize: size of all batches. The last batch can be smaller if `drop_last` is
                    set to True
+        input_filter: Function to decide if an input element should be kept or not
         drop_last: wether to allow one smaller batch or drop it
 
     Yields:
@@ -85,14 +89,15 @@ def batch[T_in, T_out](
 
     accs: tuple[list[T_in], list[T_out]] = ([], [])
     for it0, it1 in dataset:
-        accs[0].append(it0)
-        accs[1].append(it1)
+        if input_filter(it0):
+            accs[0].append(it0)
+            accs[1].append(it1)
 
         if len(accs[0]) == batchsize:
             yield accs
             accs = ([], [])
 
-    if not drop_last:
+    if accs[0] and not drop_last:
         yield accs
 
 

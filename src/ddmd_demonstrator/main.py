@@ -16,6 +16,7 @@ from ddmd_demonstrator.dataset import (
 )
 from ddmd_demonstrator.persistance import (
     get_datasets,
+    query_detection_ground_truth,
     Dataset as DBDataset,
     create_db_and_tables,
     get_models,
@@ -23,6 +24,7 @@ from ddmd_demonstrator.persistance import (
     get_model_categories,
     Model as DBModel,
     ObjectDetectionEvalResult as DBDetectionResult,
+    ObjectDetectionGroundTruth as DBDetectionGroundTruth,
     get_augmentation,
     ImageAugmentation as DBImageAugmentation,
     ModelCategory as DBModelCategory,
@@ -134,22 +136,22 @@ def _store_object_detection_results(
     results: Sequence[ObjectDetectionResult],
     *,
     image_id: str,
-    model: DBModel | None,
+    model: DBModel,
     dataset: DBDataset,
     augmentation: DBImageAugmentation,
-    db_categories: dict[int, DBDatasetCategory] | dict[int, DBModelCategory],
+    db_categories: dict[int, DBModelCategory],
 ) -> None:
     assert dataset.id is not None
+    assert model.id is not None
     assert augmentation.id is not None
 
-    model_id = model.id if model is not None else None
     if results:
         for i, res in enumerate(results):
             cat_id = db_categories[res.label.code].id
             assert cat_id is not None
             db_res = DBDetectionResult(
                 image_id=image_id,
-                model_id=model_id,
+                model_id=model.id,
                 dataset_id=dataset.id,
                 augmentation_id=augmentation.id,
                 index=i,
@@ -163,12 +165,55 @@ def _store_object_detection_results(
         session.commit()
 
     else:
-        # no bounding boxes in ground truth
+        # no bounding boxes
         db_res = DBDetectionResult(
             image_id=image_id,
-            model_id=model_id,
+            model_id=model.id,
             dataset_id=dataset.id,
             augmentation_id=augmentation.id,
+            index=None,
+            label=None,
+            bbox_x=None,
+            bbox_y=None,
+            bbox_h=None,
+            bbox_w=None,
+        )
+        session.add(db_res)
+        session.commit()
+
+
+def _store_object_detection_ground_truth(
+    session: Session,
+    truths: Sequence[ObjectDetectionResult],
+    *,
+    image_id: str,
+    dataset: DBDataset,
+    db_categories: dict[int, DBDatasetCategory],
+) -> None:
+    assert dataset.id is not None
+
+    if truths:
+        for i, res in enumerate(truths):
+            cat_id = db_categories[res.label.code].id
+            assert cat_id is not None
+            db_res = DBDetectionGroundTruth(
+                image_id=image_id,
+                dataset_id=dataset.id,
+                index=i,
+                label=cat_id,
+                bbox_x=res.bbox.x,
+                bbox_y=res.bbox.y,
+                bbox_w=res.bbox.w,
+                bbox_h=res.bbox.h,
+            )
+            session.add(db_res)
+        session.commit()
+
+    else:
+        # no bounding boxes
+        db_res = DBDetectionGroundTruth(
+            image_id=image_id,
+            dataset_id=dataset.id,
             index=None,
             label=None,
             bbox_x=None,
@@ -196,11 +241,27 @@ def evaluate_object_detection(
     assert db_ds.id is not None
     assert db_model.id is not None
 
+    inferred_image_ids: set[str] = {
+        res.image_id
+        for res in query_detection_result(
+            session,
+            model=db_model,
+            dataset=db_ds,
+            augmentation=db_augment,
+        )
+    }
+
     # run batchwise inference
     bs = 10
     for image_batch, model_targets in tqdm(
-        batch(dataset, batchsize=bs), total=ceil(len(dataset) / bs)
+        batch(
+            dataset,
+            batchsize=bs,
+            input_filter=lambda image: image.id not in inferred_image_ids,
+        ),
+        total=ceil(len(dataset) / bs),
     ):
+        assert image_batch, "no images in batch"
         preds = model.run([augmentation(img) for img in image_batch])
 
         # iterate over batch
@@ -208,13 +269,11 @@ def evaluate_object_detection(
             image_batch, preds, model_targets, strict=True
         ):
             # add ground truth
-            _store_object_detection_results(
+            _store_object_detection_ground_truth(
                 session,
                 ground_truths,
                 image_id=image.id,
-                model=None,
                 dataset=db_ds,
-                augmentation=db_augment,
                 db_categories=db_dataset_categories,
             )
 
@@ -262,6 +321,13 @@ def main() -> None:
         )
 
         print(f"{len(results)=}")
+
+        truths = query_detection_ground_truth(
+            session,
+            dataset=db_dataset,
+        )
+
+        print(f"{len(truths)=}")
 
 
 if __name__ == "__main__":

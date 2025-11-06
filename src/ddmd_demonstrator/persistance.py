@@ -56,11 +56,28 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     timestamp: datetime = Field(default_factory=datetime.now)
     image_id: str
-    model_id: int | None = Field(foreign_key="model.id")
-    """category label, can be `None` for ground truth"""
+    model_id: int = Field(foreign_key="model.id")
     dataset_id: int = Field(foreign_key="dataset.id")
     augmentation_id: int = Field(foreign_key="imageaugmentation.id")
     label: int | None = Field(foreign_key="modelcategory.id")
+    """category label, can be `None` for images with no bounding boxes"""
+    index: int | None
+    """index of the bounding box, can be `None` for images with no bounding boxes"""
+
+    bbox_x: float | None
+    bbox_y: float | None
+    bbox_w: float | None
+    bbox_h: float | None
+
+
+class ObjectDetectionGroundTruth(SQLModel, table=True):
+    """Class to store object detection ground truths in DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    image_id: str
+    dataset_id: int = Field(foreign_key="dataset.id")
+    """identifier of an augmentation, `None` for ground truth"""
+    label: int | None = Field(foreign_key="datasetcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
@@ -219,6 +236,34 @@ def query_detection_result(
     if image_id is not None:
         stmt = stmt.where(
             ObjectDetectionEvalResult.image_id == image_id,
+        )
+
+    return list(session.exec(stmt))
+
+
+def query_detection_ground_truth(
+    session: Session,
+    dataset: Dataset,
+    image_id: str | None = None,
+) -> list[ObjectDetectionGroundTruth]:
+    """Get object detection ground truth from DB.
+
+    Args:
+        session: DB session
+        dataset: dataset to select results for
+        image_id: image_id to select (this is not a DB key but an identifier given by
+                  the dataset)
+
+    Returns:
+        all results matching the criteria
+    """
+    stmt = select(ObjectDetectionGroundTruth).where(
+        ObjectDetectionGroundTruth.dataset_id == dataset.id,
+    )
+
+    if image_id is not None:
+        stmt = stmt.where(
+            ObjectDetectionGroundTruth.image_id == image_id,
         )
 
     return list(session.exec(stmt))

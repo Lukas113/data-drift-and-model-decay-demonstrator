@@ -60,6 +60,32 @@ class ImageAugmentation(ABC):
             return image.model_copy(update={"content": buffer.getvalue()})
 
 
+class IdentityAugmentation(ImageAugmentation):
+    """Augmentation that does nothing."""
+
+    @override
+    @classmethod
+    def get_name(cls) -> str:
+        return "Identity"
+
+    @override
+    def apply(self, image: PILImage) -> PILImage:
+        # not really relevant because this method is not called in __call__
+        return image
+
+    @override
+    def __call__(self, image: EvaluationImage) -> EvaluationImage:
+        """Apply the augmentation to an evaluation image.
+
+        Args:
+            image: image to apply the augmentation to
+
+        Returns:
+            new evaluation image with the augmentation applied to the content
+        """
+        return image
+
+
 class JPEGAugmentation(ImageAugmentation):
     """JPEG compression augmentation."""
 
@@ -71,7 +97,8 @@ class JPEGAugmentation(ImageAugmentation):
     @override
     def apply(self, image: PILImage) -> PILImage:
         with BytesIO() as buffer:
-            image.save(buffer, format="JPEG", quality=self.parameter)
+            assert self.parameter is not None
+            image.save(buffer, format="JPEG", quality=int(self.parameter))
             buffer.seek(0)
             return Image.open(buffer).copy()
 
