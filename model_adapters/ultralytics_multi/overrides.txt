@@ -1,0 +1,3 @@
+# ugly hack to avoid opencv-python getting installed
+# instead we manually specify opencv-python-headless to be installed in requirements.txt
+opencv-python; python_version < '0'

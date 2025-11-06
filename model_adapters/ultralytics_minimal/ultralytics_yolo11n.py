@@ -17,6 +17,18 @@ def info():
     return {"shortname": "YOLO11n", "longname": "Ultralytics YOLO11n"}
 
 
+@app.route("/categories")
+def categories() -> Any:
+    results: Results = model([Image.new(size=(100, 100), mode="RGB")])
+    return [
+        {
+            "code": code,
+            "description": name,
+        }
+        for code, name in results[0].names.items()
+    ]
+
+
 @app.route("/run", methods=["POST"])
 def run():
     request_data = request.json
