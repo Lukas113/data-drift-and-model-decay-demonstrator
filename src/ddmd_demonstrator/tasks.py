@@ -31,7 +31,11 @@ class EvaluationImage(BaseModel):
     content: Annotated[bytes, PlainSerializer(encode_base64)]
 
     def decode(self) -> PILImage:
-        """Decode the content as image."""
+        """Decode the content as image.
+
+        Returns:
+            content as PIL image
+        """
         with BytesIO(self.content) as f:
             return Image.open(f).copy()
 
@@ -73,7 +77,11 @@ class ObjectDetectionModel:
         self.url = url.rstrip("/")
 
     def get_modelinfo(self) -> ModelInfo:
-        """Request model information."""
+        """Request model information.
+
+        Returns:
+            fetched model info
+        """
         response = httpx.get(self.url + "/info")
         response.raise_for_status()
 
@@ -81,7 +89,11 @@ class ObjectDetectionModel:
         return adapter.validate_python(response.json())
 
     def get_categories(self) -> list[Category]:
-        """List all categories the model can output."""
+        """List all categories the model can output.
+
+        Returns:
+            list of all categories fetched from the model
+        """
         response = httpx.get(self.url + "/categories")
         response.raise_for_status()
 
@@ -92,7 +104,11 @@ class ObjectDetectionModel:
     def run(
         self, it: Sequence[EvaluationImage]
     ) -> Sequence[Sequence[ObjectDetectionResult]]:
-        """Run inference for a batch of data."""
+        """Run inference for a batch of data.
+
+        Returns:
+            inference results
+        """
         data = json.dumps(it, default=pydantic_encoder).encode("ascii")
         headers = Headers({"Content-Type": "application/json"})
         response = httpx.post(self.url + "/run", content=data, headers=headers)

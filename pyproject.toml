@@ -78,10 +78,13 @@ reportUnknownParameterType = true
 target-version = "py312"
 line-length = 88
 exclude = ["src/ddmd_demonstrator/_version.py"]
-lint.ignore = [
+
+[tool.ruff.lint]
+preview = true
+ignore = [
     "D105", # D105: do not enforce docstyle for magic methods
 ]
-lint.select = [
+select = [
     # Pycodestyle
     # pycodestyle is a tool to check your Python code against some of the style conventions in PEP 8.
     # https://beta.ruff.rs/docs/rules/#pycodestyle-e-w 
@@ -191,6 +194,9 @@ lint.select = [
     # pydocstyle is a static analysis tool for checking compliance with Python docstring conventions.
     # https://docs.astral.sh/ruff/rules/#pydocstyle-d
     "D",
+
+    # pydoclint
+    "DOC",
 ]
 
 [tool.ruff.lint.extend-per-file-ignores]

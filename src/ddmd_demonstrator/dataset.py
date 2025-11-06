@@ -107,7 +107,7 @@ class Coco128Dataset(ObjectDetectionDataset):
             annotations_path: path to annotations json file
         """
         super().__init__()
-        annotations = json.loads(annotations_path.read_text())
+        annotations = json.loads(annotations_path.read_text(encoding="utf-8"))
         self._categories: dict[CategoryID, Category] = {
             CategoryID(str(cat["id"])): Category(
                 description=cat["name"], code=cat["id"]

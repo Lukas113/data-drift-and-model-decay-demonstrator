@@ -18,11 +18,6 @@ ruff:
     script:
     - uv run ruff check .
 
-pydoclint:
-    stage: lint
-    script:
-    - uv run pydoclint src
-
 mypy:
   stage: lint
   script:

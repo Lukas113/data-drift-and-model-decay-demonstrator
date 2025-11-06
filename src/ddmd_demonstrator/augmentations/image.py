@@ -46,7 +46,11 @@ class ImageAugmentation(ABC):
         """
 
     def __call__(self, image: EvaluationImage) -> EvaluationImage:
-        """Apply the augmentation to an evaluation image."""
+        """Apply the augmentation to an evaluation image.
+
+        Returns:
+            new evaluation image with the augmentation applied to the content
+        """
         augmented = self.apply(image.decode())
         with BytesIO() as buffer:
             augmented.save(buffer, format="png")
