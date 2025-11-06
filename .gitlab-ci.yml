@@ -34,7 +34,7 @@ unittest:
   - export DEBIAN_FRONTEND=noninteractive
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
-  - apt-get install -y graphviz pcre2-utils
+  - apt-get install -y graphviz pcre2-utils make
   - uv pip install --system .[dev]
 
   script:
