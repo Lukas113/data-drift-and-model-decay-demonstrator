@@ -201,7 +201,7 @@ def evaluate_object_detection(
     for image_batch, model_targets in tqdm(
         batch(dataset, batchsize=bs), total=ceil(len(dataset) / bs)
     ):
-        preds = model.run(image_batch)
+        preds = model.run([augmentation(img) for img in image_batch])
 
         # iterate over batch
         for image, predictions, ground_truths in zip(

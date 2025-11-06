@@ -5,6 +5,7 @@ from io import BytesIO
 
 from abc import ABC, abstractmethod
 from typing import override
+from ddmd_demonstrator.tasks import EvaluationImage
 from PIL.Image import Image as PILImage
 
 
@@ -21,18 +22,18 @@ class ImageAugmentation(ABC):
         """Get the parameter of the augmentation."""
         return self._parameter
 
-    @abstractmethod
     @classmethod
+    @abstractmethod
     def supports_parameter(cls) -> bool:
         """Check if the augmentation supports a parameter."""
 
-    @abstractmethod
     @classmethod
+    @abstractmethod
     def get_name(cls) -> str:
         """Get the name of the augmentation."""
 
     @abstractmethod
-    def __call__(self, image: PILImage) -> PILImage:
+    def apply(self, image: PILImage) -> PILImage:
         """Apply augmentation to an image.
 
         The implementation of this method MUST NOT change the input image.
@@ -44,6 +45,13 @@ class ImageAugmentation(ABC):
             augmented image
         """
 
+    def __call__(self, image: EvaluationImage) -> EvaluationImage:
+        """Apply the augmentation to an evaluation image."""
+        augmented = self.apply(image.decode())
+        with BytesIO() as buffer:
+            augmented.save(buffer, format="png")
+            return image.model_copy(update={"content": buffer.getvalue()})
+
 
 class JPEGAugmentation(ImageAugmentation):
     """JPEG compression augmentation."""
@@ -54,7 +62,7 @@ class JPEGAugmentation(ImageAugmentation):
         return "JPEG Compression"
 
     @override
-    def __call__(self, image: PILImage) -> PILImage:
+    def apply(self, image: PILImage) -> PILImage:
         with BytesIO() as buffer:
             image.save(buffer, format="JPEG", quality=self.parameter)
             buffer.seek(0)
@@ -80,7 +88,7 @@ class BrightnessAugmentation(ImageAugmentation):
         return True
 
     @override
-    def __call__(self, image: PILImage) -> PILImage:
+    def apply(self, image: PILImage) -> PILImage:
         return ImageEnhance.Brightness(image).enhance(self._param)
 
 
@@ -98,5 +106,5 @@ class GrayscaleAugmentation(ImageAugmentation):
         return False
 
     @override
-    def __call__(self, image: PILImage) -> PILImage:
+    def apply(self, image: PILImage) -> PILImage:
         return ImageEnhance.Color(image).enhance(0.0)
