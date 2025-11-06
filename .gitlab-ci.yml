@@ -34,14 +34,14 @@ unittest:
   - export DEBIAN_FRONTEND=noninteractive
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
-  - apt-get install -y graphviz pcregrep
+  - apt-get install -y graphviz pcre2-utils
   - uv pip install --system .[dev]
 
   script:
   - mkdir public
   - cd docs
   - make html SPHINXOPTS="-W --keep-going" # treat warnings as errors but continue
-  - (! pcregrep -Mr "..\s[a-zA-Z\-]+::" build/text) # make sure no unrendered rst blocks remain 
+  - (! pcre2grep -Mr "..\s[a-zA-Z\-]+::" build/text) # make sure no unrendered rst blocks remain 
   - cd ..
   - mv docs/build/html/* public
   # check if the gitlab pages url in Readme.md is correct
