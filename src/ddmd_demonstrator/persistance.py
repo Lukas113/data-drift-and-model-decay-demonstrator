@@ -1,5 +1,7 @@
 """Persistance functionality."""
 
+from more_itertools import first
+
 from datetime import datetime
 
 from sqlalchemy import Engine
@@ -37,7 +39,6 @@ class ImageAugmentation(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     name: str
-    parent: int | None = Field(default=None, foreign_key="imageaugmentation.id")
     strength: float | None = None
 
 
@@ -58,6 +59,7 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     model_id: int | None = Field(foreign_key="model.id")
     """category label, can be `None` for ground truth"""
     dataset_id: int = Field(foreign_key="dataset.id")
+    augmentation_id: int = Field(foreign_key="imageaugmentation.id")
     label: int | None = Field(foreign_key="modelcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
     index: int | None
@@ -160,10 +162,39 @@ def get_model_categories(
     return list(result)
 
 
+def get_augmentation(session: Session, name: str) -> ImageAugmentation | None:
+    """Get single augmentation from DB.
+
+    Args:
+        session: DB session
+        name: name of the augmentation
+
+    Returns:
+        one single augmentation or None
+    """
+    stmt = select(ImageAugmentation).where(ImageAugmentation.name == name)
+    return first(session.exec(stmt), None)
+
+
+def get_augmentations(session: Session) -> list[ImageAugmentation]:
+    """Get augmentations from DB.
+
+    Args:
+        session: DB session
+
+    Returns:
+        all augmentations
+    """
+    stmt = select(ImageAugmentation)
+    result = session.exec(stmt)
+    return list(result)
+
+
 def query_detection_result(
     session: Session,
     model: Model,
     dataset: Dataset,
+    augmentation: ImageAugmentation,
     image_id: str | None = None,
 ) -> list[ObjectDetectionEvalResult]:
     """Get object detection results from DB.
@@ -172,6 +203,7 @@ def query_detection_result(
         session: DB session
         model: model to select results for
         dataset: dataset to select results for
+        augmentation: augmentation to select results for
         image_id: image_id to select (this is not a DB key but an identifier given by
                   the dataset)
 
@@ -181,6 +213,7 @@ def query_detection_result(
     stmt = select(ObjectDetectionEvalResult).where(
         ObjectDetectionEvalResult.model_id == model.id,
         ObjectDetectionEvalResult.dataset_id == dataset.id,
+        ObjectDetectionEvalResult.augmentation_id == augmentation.id,
     )
 
     if image_id is not None:

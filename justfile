@@ -10,3 +10,6 @@ check:
 
 run:
     uv run src/ddmd_demonstrator/main.py
+
+mypy:
+    uv run mypy src

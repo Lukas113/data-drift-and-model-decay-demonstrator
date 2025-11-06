@@ -1,12 +1,11 @@
 """Main evaluation script."""
 
+from ddmd_demonstrator.augmentations.image import GrayscaleAugmentation
+
 from math import ceil
 
 from more_itertools import one
 from tqdm import tqdm
-import json
-from pydantic.json import pydantic_encoder
-from httpx import Headers
 
 from pathlib import Path
 from ddmd_demonstrator.dataset import (
@@ -24,65 +23,24 @@ from ddmd_demonstrator.persistance import (
     get_model_categories,
     Model as DBModel,
     ObjectDetectionEvalResult as DBDetectionResult,
+    get_augmentation,
+    ImageAugmentation as DBImageAugmentation,
     ModelCategory as DBModelCategory,
     DatasetCategory as DBDatasetCategory,
     query_detection_result,
 )
+from ddmd_demonstrator.augmentations.image import (
+    ImageAugmentation,
+)
 from sqlmodel import Session, create_engine
-import httpx
-from pydantic import TypeAdapter
 
 from ddmd_demonstrator.tasks import (
-    Category,
+    ObjectDetectionModel,
     ModelInfo,
-    EvaluationImage,
     ObjectDetectionResult,
 )
 
 from collections.abc import Sequence
-
-
-class ObjectDetectionModel:
-    """REST client for model evaluation."""
-
-    def __init__(self, url: str) -> None:
-        """Create a new client.
-
-        Args:
-            url: base url of the model
-        """
-        super().__init__()
-        self.url = url.rstrip("/")
-
-    def get_modelinfo(self) -> ModelInfo:
-        """Request model information."""
-        response = httpx.get(self.url + "/info")
-        response.raise_for_status()
-
-        adapter = TypeAdapter(ModelInfo)
-        return adapter.validate_python(response.json())
-
-    def get_categories(self) -> list[Category]:
-        """List all categories the model can output."""
-        response = httpx.get(self.url + "/categories")
-        response.raise_for_status()
-
-        adapter = TypeAdapter(list[Category])
-        result = adapter.validate_python(response.json())
-        return result
-
-    def run(
-        self, it: Sequence[EvaluationImage]
-    ) -> Sequence[Sequence[ObjectDetectionResult]]:
-        """Run inference for a batch of data."""
-        data = json.dumps(it, default=pydantic_encoder).encode("ascii")
-        headers = Headers({"Content-Type": "application/json"})
-        response = httpx.post(self.url + "/run", content=data, headers=headers)
-        response.raise_for_status()
-
-        adapter = TypeAdapter(list[list[ObjectDetectionResult]])
-        result = adapter.validate_python(response.json())
-        return result
 
 
 def _store_general_dataset_information[T_in, T_out](
@@ -101,6 +59,22 @@ def _store_general_dataset_information[T_in, T_out](
         session.refresh(db_ds)
 
     return db_ds
+
+
+def _store_image_augmentation_information(
+    session: Session, augmentation: ImageAugmentation
+) -> DBImageAugmentation:
+    if existing_augmentation := get_augmentation(session, augmentation.get_name()):
+        return existing_augmentation
+
+    else:
+        db_aug = DBImageAugmentation(
+            name=augmentation.get_name(), strength=augmentation.parameter
+        )
+        session.add(db_aug)
+        session.commit()
+        session.refresh(db_aug)
+        return db_aug
 
 
 def _store_model_information(session: Session, model_info: ModelInfo) -> DBModel:
@@ -162,9 +136,12 @@ def _store_object_detection_results(
     image_id: str,
     model: DBModel | None,
     dataset: DBDataset,
+    augmentation: DBImageAugmentation,
     db_categories: dict[int, DBDatasetCategory] | dict[int, DBModelCategory],
 ) -> None:
     assert dataset.id is not None
+    assert augmentation.id is not None
+
     model_id = model.id if model is not None else None
     if results:
         for i, res in enumerate(results):
@@ -174,6 +151,7 @@ def _store_object_detection_results(
                 image_id=image_id,
                 model_id=model_id,
                 dataset_id=dataset.id,
+                augmentation_id=augmentation.id,
                 index=i,
                 label=cat_id,
                 bbox_x=res.bbox.x,
@@ -190,6 +168,7 @@ def _store_object_detection_results(
             image_id=image_id,
             model_id=model_id,
             dataset_id=dataset.id,
+            augmentation_id=augmentation.id,
             index=None,
             label=None,
             bbox_x=None,
@@ -204,10 +183,12 @@ def _store_object_detection_results(
 def evaluate_object_detection(
     session: Session,
     dataset: ObjectDetectionDataset,
+    augmentation: ImageAugmentation,
     model: ObjectDetectionModel,
 ) -> None:
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
+    db_augment = _store_image_augmentation_information(session, augmentation)
     db_model = _store_model_information(session, model.get_modelinfo())
     db_dataset_categories = _store_dataset_category_information(session, dataset, db_ds)
     db_model_categories = _store_model_category_information(session, model, db_model)
@@ -233,6 +214,7 @@ def evaluate_object_detection(
                 image_id=image.id,
                 model=None,
                 dataset=db_ds,
+                augmentation=db_augment,
                 db_categories=db_dataset_categories,
             )
 
@@ -243,6 +225,7 @@ def evaluate_object_detection(
                 image_id=image.id,
                 model=db_model,
                 dataset=db_ds,
+                augmentation=db_augment,
                 db_categories=db_model_categories,
             )
 
@@ -254,27 +237,31 @@ def main() -> None:
         root=Path("data/COCO128/val2017/"),
         annotations_path=Path("data/COCO128/annotations/instances_val2017.json"),
     )
+    augmentation = GrayscaleAugmentation()
     engine = create_engine("sqlite:///test.db")
     create_db_and_tables(engine)
     with Session(engine) as session:
         evaluate_object_detection(
             session,
             dataset,
+            augmentation,
             model,
         )
 
         # query db to check results
         db_model = one(get_models(session, longname=model.get_modelinfo().longname))
         db_dataset = one(get_datasets(session, longname=dataset.longname))
+        db_augmentation = get_augmentation(session, name=augmentation.get_name())
+        assert db_augmentation is not None
 
         results = query_detection_result(
             session,
             model=db_model,
             dataset=db_dataset,
+            augmentation=db_augmentation,
         )
 
-        for r in results:
-            print(r)
+        print(f"{len(results)=}")
 
 
 if __name__ == "__main__":

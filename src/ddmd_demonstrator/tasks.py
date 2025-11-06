@@ -1,13 +1,17 @@
 """Definitions of model evaluation interfaces."""
 
-from ddmd_demonstrator.utils import encode_base64
-from typing import Annotated
-
-from pydantic import BaseModel, PlainSerializer
-from typing import Literal
-from io import BytesIO
-from PIL.Image import Image as PILImage
+from pydantic.json import pydantic_encoder
 from PIL import Image
+from PIL.Image import Image as PILImage
+from httpx import Headers
+import json
+from io import BytesIO
+from typing import Literal
+from pydantic import BaseModel, PlainSerializer, TypeAdapter
+from typing import Annotated
+from ddmd_demonstrator.utils import encode_base64
+import httpx
+from collections.abc import Sequence
 
 
 class ModelInfo(BaseModel):
@@ -54,3 +58,46 @@ class ObjectDetectionResult(BaseModel):
     confidence: float | Literal["groundtruth"]
     label: Category
     bbox: BoundingBox
+
+
+class ObjectDetectionModel:
+    """REST client for model evaluation."""
+
+    def __init__(self, url: str) -> None:
+        """Create a new client.
+
+        Args:
+            url: base url of the model
+        """
+        super().__init__()
+        self.url = url.rstrip("/")
+
+    def get_modelinfo(self) -> ModelInfo:
+        """Request model information."""
+        response = httpx.get(self.url + "/info")
+        response.raise_for_status()
+
+        adapter = TypeAdapter(ModelInfo)
+        return adapter.validate_python(response.json())
+
+    def get_categories(self) -> list[Category]:
+        """List all categories the model can output."""
+        response = httpx.get(self.url + "/categories")
+        response.raise_for_status()
+
+        adapter = TypeAdapter(list[Category])
+        result = adapter.validate_python(response.json())
+        return result
+
+    def run(
+        self, it: Sequence[EvaluationImage]
+    ) -> Sequence[Sequence[ObjectDetectionResult]]:
+        """Run inference for a batch of data."""
+        data = json.dumps(it, default=pydantic_encoder).encode("ascii")
+        headers = Headers({"Content-Type": "application/json"})
+        response = httpx.post(self.url + "/run", content=data, headers=headers)
+        response.raise_for_status()
+
+        adapter = TypeAdapter(list[list[ObjectDetectionResult]])
+        result = adapter.validate_python(response.json())
+        return result
