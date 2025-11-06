@@ -1,5 +1,5 @@
 from ddmd_demonstrator.persistance import (
-    Category,
+    DatasetCategory,
     Model,
     create_db_and_tables,
     Dataset,
@@ -121,7 +121,7 @@ def test_commit_result(inmemory_engine: Engine):
 
         assert ds.id is not None
 
-        cat = Category(
+        cat = DatasetCategory(
             name="person",
             dataset_id=ds.id,
             code=42,
@@ -139,6 +139,11 @@ def test_commit_result(inmemory_engine: Engine):
             model_id=model.id,
             dataset_id=ds.id,
             label=cat.id,
+            index=1,
+            bbox_x=1,
+            bbox_y=2,
+            bbox_w=3,
+            bbox_h=4,
         )
 
         sess.add(res)

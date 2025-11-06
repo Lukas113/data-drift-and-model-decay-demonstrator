@@ -1,6 +1,9 @@
 """Definitions of model evaluation interfaces."""
 
-from pydantic import BaseModel
+from ddmd_demonstrator.utils import encode_base64
+from typing import Annotated
+
+from pydantic import BaseModel, PlainSerializer
 from typing import Literal
 from io import BytesIO
 from PIL.Image import Image as PILImage
@@ -20,8 +23,8 @@ class EvaluationImage(BaseModel):
     Contains the undecoded image bytes and an identifier
     """
 
-    content: bytes
     id: str
+    content: Annotated[bytes, PlainSerializer(encode_base64)]
 
     def decode(self) -> PILImage:
         """Decode the content as image."""

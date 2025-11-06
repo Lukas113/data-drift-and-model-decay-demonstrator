@@ -1,38 +1,27 @@
 """Module containing utility functions."""
 
-from collections.abc import Iterable, Sequence
-from ddmd_demonstrator.dataset import DemonstratorDataset
+from base64 import b64encode, b64decode
 
 
-def batch[T_in, T_out](
-    dataset: DemonstratorDataset[T_in, T_out], batchsize: int, drop_last: bool = False
-) -> Iterable[tuple[Sequence[T_in], Sequence[T_out]]]:
-    """Create batches of size n from an iterable of 2-tuples.
+def encode_base64(data: bytes) -> str:
+    """Encode a bytes object as base64 string.
 
     Args:
-        dataset: dataset to create batches from
-        batchsize: size of all batches. The last batch can be smaller if `drop_last` is
-                   set to True
-        drop_last: wether to allow one smaller batch or drop it
+        data: data as bytes object
 
-    Yields:
-        tuples of lists of T_in and T_out
-
-    Raises:
-        ValueError: if batchsize is not positive
+    Returns:
+        data as base64 string
     """
-    if batchsize <= 0:
-        msg = f"batchsize must be positive but was {batchsize}"
-        raise ValueError(msg)
+    return b64encode(data).decode("ascii")
 
-    accs: tuple[list[T_in], list[T_out]] = ([], [])
-    for it0, it1 in dataset:
-        accs[0].append(it0)
-        accs[1].append(it1)
 
-        if len(accs[0]) == batchsize:
-            yield accs
-            accs = ([], [])
+def decode_base64(data: str) -> bytes:
+    """Decode a base64 string object as bytes.
 
-    if not drop_last:
-        yield accs
+    Args:
+        data: data as base64 string
+
+    Returns:
+        data as bytes object
+    """
+    return b64decode(data.encode("ascii"))

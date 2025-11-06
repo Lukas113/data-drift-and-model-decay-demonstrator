@@ -1,15 +1,25 @@
 """Persistance functionality."""
 
-from sqlalchemy import Engine
+from datetime import datetime
 
+from sqlalchemy import Engine
 from sqlmodel import Field, SQLModel, Session, select
 
 
-class Category(SQLModel, table=True):
-    """Class to store category information of a classification task to DB."""
+class DatasetCategory(SQLModel, table=True):
+    """Class to store category information of a classification dataset to DB."""
 
     id: int | None = Field(default=None, primary_key=True)
     dataset_id: int = Field(foreign_key="dataset.id")
+    name: str
+    code: int
+
+
+class ModelCategory(SQLModel, table=True):
+    """Class to store category information of a classification model to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    model_id: int = Field(foreign_key="model.id")
     name: str
     code: int
 
@@ -20,6 +30,15 @@ class Model(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     shortname: str
     longname: str
+
+
+class ImageAugmentation(SQLModel, table=True):
+    """Class to store augmentation information to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    parent: int | None = Field(default=None, foreign_key="imageaugmentation.id")
+    strength: float | None = None
 
 
 class Dataset(SQLModel, table=True):
@@ -34,11 +53,12 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     """Class to store object detection task results in DB."""
 
     id: int | None = Field(default=None, primary_key=True)
+    timestamp: datetime = Field(default_factory=datetime.now)
     image_id: str
     model_id: int | None = Field(foreign_key="model.id")
     """category label, can be `None` for ground truth"""
     dataset_id: int = Field(foreign_key="dataset.id")
-    label: int | None = Field(foreign_key="category.id")
+    label: int | None = Field(foreign_key="modelcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
@@ -92,44 +112,80 @@ def get_models(session: Session, longname: str | None = None) -> list[Model]:
     return list(result)
 
 
-def get_categories(session: Session, dataset_id: int | None = None) -> list[Category]:
+def get_dataset_categories(
+    session: Session, dataset: Dataset | None = None
+) -> list[DatasetCategory]:
     """Get categories from DB.
 
     Args:
         session: DB session
-        dataset_id: id to select dataset by. If left empty, all categories will be
+        dataset: Dataset to filter categories by. If left empty, all categories will be
                   returned.
 
     Returns:
         all categories or all categories of the respective dataset
     """
-    stmt = select(Category)
-    if dataset_id is not None:
-        stmt = stmt.where(Category.dataset_id == dataset_id)
+    stmt = select(DatasetCategory)
+    if dataset is not None:
+        assert dataset.id is not None, (
+            "Commit the dataset to database before using it for queries"
+        )
+        stmt = stmt.where(DatasetCategory.dataset_id == dataset.id)
+
+    result = session.exec(stmt)
+    return list(result)
+
+
+def get_model_categories(
+    session: Session, model: Model | None = None
+) -> list[ModelCategory]:
+    """Get categories from DB.
+
+    Args:
+        session: DB session
+        model: Model to filter categories by. If left empty, all categories will be
+                  returned.
+
+    Returns:
+        all categories or all categories of the respective dataset
+    """
+    stmt = select(ModelCategory)
+    if model is not None:
+        assert model.id is not None, (
+            "Commit the dataset to database before using it for queries"
+        )
+        stmt = stmt.where(ModelCategory.model_id == model.id)
 
     result = session.exec(stmt)
     return list(result)
 
 
 def query_detection_result(
-    session: Session, image_id: str, model_id: int, dataset_id: int
+    session: Session,
+    model: Model,
+    dataset: Dataset,
+    image_id: str | None = None,
 ) -> list[ObjectDetectionEvalResult]:
     """Get object detection results from DB.
 
     Args:
         session: DB session
+        model: model to select results for
+        dataset: dataset to select results for
         image_id: image_id to select (this is not a DB key but an identifier given by
-                  the dataset
-        model_id: model_id (foreign key) to select
-        dataset_id: dataset_id (foreign key) to select
+                  the dataset)
 
     Returns:
         all results matching the criteria
     """
     stmt = select(ObjectDetectionEvalResult).where(
-        ObjectDetectionEvalResult.image_id == image_id,
-        ObjectDetectionEvalResult.model_id == model_id,
-        ObjectDetectionEvalResult.dataset_id == dataset_id,
+        ObjectDetectionEvalResult.model_id == model.id,
+        ObjectDetectionEvalResult.dataset_id == dataset.id,
     )
+
+    if image_id is not None:
+        stmt = stmt.where(
+            ObjectDetectionEvalResult.image_id == image_id,
+        )
 
     return list(session.exec(stmt))

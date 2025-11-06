@@ -141,3 +141,6 @@ artifacts/
 # nodejs modules
 node_modules/
 data/COCO128/
+
+# sqlite database files
+*.db

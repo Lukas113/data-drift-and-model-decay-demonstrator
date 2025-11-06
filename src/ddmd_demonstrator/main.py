@@ -1,26 +1,48 @@
 """Main evaluation script."""
 
-from ddmd_demonstrator.dataset import DemonstratorDataset, ObjectDetectionDataset
+from math import ceil
+
+from more_itertools import one
+from tqdm import tqdm
+import json
+from pydantic.json import pydantic_encoder
+from httpx import Headers
+
+from pathlib import Path
+from ddmd_demonstrator.dataset import (
+    Coco128Dataset,
+    DemonstratorDataset,
+    ObjectDetectionDataset,
+    batch,
+)
 from ddmd_demonstrator.persistance import (
     get_datasets,
     Dataset as DBDataset,
+    create_db_and_tables,
     get_models,
-    get_categories,
+    get_dataset_categories,
+    get_model_categories,
     Model as DBModel,
     ObjectDetectionEvalResult as DBDetectionResult,
-    Category as DBCategory,
+    ModelCategory as DBModelCategory,
+    DatasetCategory as DBDatasetCategory,
+    query_detection_result,
 )
-from sqlmodel import Session
+from sqlmodel import Session, create_engine
 import httpx
 from pydantic import TypeAdapter
 
-from ddmd_demonstrator.tasks import ModelInfo, EvaluationImage, ObjectDetectionResult
-from ddmd_demonstrator.utils import batch
+from ddmd_demonstrator.tasks import (
+    Category,
+    ModelInfo,
+    EvaluationImage,
+    ObjectDetectionResult,
+)
 
 from collections.abc import Sequence
 
 
-class Model[T_in, T_out]:
+class ObjectDetectionModel:
     """REST client for model evaluation."""
 
     def __init__(self, url: str) -> None:
@@ -40,13 +62,27 @@ class Model[T_in, T_out]:
         adapter = TypeAdapter(ModelInfo)
         return adapter.validate_python(response.json())
 
-    def run(self, it: Sequence[T_in]) -> Sequence[Sequence[T_out]]:
-        """Run inference for a batch of data."""
-        response = httpx.post(self.url + "/run", json=it)
+    def get_categories(self) -> list[Category]:
+        """List all categories the model can output."""
+        response = httpx.get(self.url + "/categories")
         response.raise_for_status()
 
-        adapter = TypeAdapter(list[list[T_out]])
-        return adapter.validate_python(response.json())
+        adapter = TypeAdapter(list[Category])
+        result = adapter.validate_python(response.json())
+        return result
+
+    def run(
+        self, it: Sequence[EvaluationImage]
+    ) -> Sequence[Sequence[ObjectDetectionResult]]:
+        """Run inference for a batch of data."""
+        data = json.dumps(it, default=pydantic_encoder).encode("ascii")
+        headers = Headers({"Content-Type": "application/json"})
+        response = httpx.post(self.url + "/run", content=data, headers=headers)
+        response.raise_for_status()
+
+        adapter = TypeAdapter(list[list[ObjectDetectionResult]])
+        result = adapter.validate_python(response.json())
+        return result
 
 
 def _store_general_dataset_information[T_in, T_out](
@@ -83,21 +119,40 @@ def _store_model_information(session: Session, model_info: ModelInfo) -> DBModel
     return db_mdl
 
 
-def _store_category_information(
+def _store_dataset_category_information(
     session: Session, dataset: ObjectDetectionDataset, db_dataset: DBDataset
-) -> dict[int, DBCategory]:
+) -> dict[int, DBDatasetCategory]:
     assert db_dataset.id is not None
 
-    existing_categories = get_categories(session, dataset_id=db_dataset.id)
+    existing_categories = get_dataset_categories(session, dataset=db_dataset)
     for cat in dataset.get_categories():
-        db_cat = DBCategory(
+        db_cat = DBDatasetCategory(
             dataset_id=db_dataset.id, name=cat.description, code=cat.code
         )
         if db_cat not in existing_categories:
             session.add(db_cat)
 
     session.commit()
-    return {cat.code: cat for cat in get_categories(session, dataset_id=db_dataset.id)}
+    return {
+        cat.code: cat for cat in get_dataset_categories(session, dataset=db_dataset)
+    }
+
+
+def _store_model_category_information(
+    session: Session, model: ObjectDetectionModel, db_model: DBModel
+) -> dict[int, DBModelCategory]:
+    assert db_model.id is not None
+
+    existing_categories = get_model_categories(session, model=db_model)
+    for cat in model.get_categories():
+        db_cat = DBModelCategory(
+            model_id=db_model.id, name=cat.description, code=cat.code
+        )
+        if db_cat not in existing_categories:
+            session.add(db_cat)
+
+    session.commit()
+    return {cat.code: cat for cat in get_model_categories(session, model=db_model)}
 
 
 def _store_object_detection_results(
@@ -105,10 +160,12 @@ def _store_object_detection_results(
     results: Sequence[ObjectDetectionResult],
     *,
     image_id: str,
-    model_id: int | None,
-    dataset_id: int,
-    db_categories: dict[int, DBCategory],
+    model: DBModel | None,
+    dataset: DBDataset,
+    db_categories: dict[int, DBDatasetCategory] | dict[int, DBModelCategory],
 ) -> None:
+    assert dataset.id is not None
+    model_id = model.id if model is not None else None
     if results:
         for i, res in enumerate(results):
             cat_id = db_categories[res.label.code].id
@@ -116,7 +173,7 @@ def _store_object_detection_results(
             db_res = DBDetectionResult(
                 image_id=image_id,
                 model_id=model_id,
-                dataset_id=dataset_id,
+                dataset_id=dataset.id,
                 index=i,
                 label=cat_id,
                 bbox_x=res.bbox.x,
@@ -132,7 +189,7 @@ def _store_object_detection_results(
         db_res = DBDetectionResult(
             image_id=image_id,
             model_id=model_id,
-            dataset_id=dataset_id,
+            dataset_id=dataset.id,
             index=None,
             label=None,
             bbox_x=None,
@@ -147,18 +204,22 @@ def _store_object_detection_results(
 def evaluate_object_detection(
     session: Session,
     dataset: ObjectDetectionDataset,
-    model: Model[EvaluationImage, ObjectDetectionResult],
+    model: ObjectDetectionModel,
 ) -> None:
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
     db_model = _store_model_information(session, model.get_modelinfo())
-    db_categories = _store_category_information(session, dataset, db_ds)
+    db_dataset_categories = _store_dataset_category_information(session, dataset, db_ds)
+    db_model_categories = _store_model_category_information(session, model, db_model)
 
     assert db_ds.id is not None
     assert db_model.id is not None
 
     # run batchwise inference
-    for image_batch, model_targets in batch(dataset, batchsize=10):
+    bs = 10
+    for image_batch, model_targets in tqdm(
+        batch(dataset, batchsize=bs), total=ceil(len(dataset) / bs)
+    ):
         preds = model.run(image_batch)
 
         # iterate over batch
@@ -170,16 +231,51 @@ def evaluate_object_detection(
                 session,
                 ground_truths,
                 image_id=image.id,
-                model_id=None,
-                dataset_id=db_ds.id,
-                db_categories=db_categories,
+                model=None,
+                dataset=db_ds,
+                db_categories=db_dataset_categories,
             )
 
+            # add model results
             _store_object_detection_results(
                 session,
                 predictions,
                 image_id=image.id,
-                model_id=db_model.id,
-                dataset_id=db_ds.id,
-                db_categories=db_categories,
+                model=db_model,
+                dataset=db_ds,
+                db_categories=db_model_categories,
             )
+
+
+def main() -> None:
+    """Main method."""
+    model = ObjectDetectionModel(url="http://localhost:5000/yolo11s")
+    dataset = Coco128Dataset(
+        root=Path("data/COCO128/val2017/"),
+        annotations_path=Path("data/COCO128/annotations/instances_val2017.json"),
+    )
+    engine = create_engine("sqlite:///test.db")
+    create_db_and_tables(engine)
+    with Session(engine) as session:
+        evaluate_object_detection(
+            session,
+            dataset,
+            model,
+        )
+
+        # query db to check results
+        db_model = one(get_models(session, longname=model.get_modelinfo().longname))
+        db_dataset = one(get_datasets(session, longname=dataset.longname))
+
+        results = query_detection_result(
+            session,
+            model=db_model,
+            dataset=db_dataset,
+        )
+
+        for r in results:
+            print(r)
+
+
+if __name__ == "__main__":
+    main()
