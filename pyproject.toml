@@ -39,6 +39,7 @@ dev = [
     # Git pre-commit hooks
     "pre-commit >= 3.3.0",
     "hypothesis>=6.146.0",
+    "tomli>=2.3.0",
 ]
 
 [build-system]
