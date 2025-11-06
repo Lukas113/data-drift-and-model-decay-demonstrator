@@ -180,6 +180,7 @@ dev = [
     { name = "sphinx-autodoc-typehints" },
     { name = "sphinx-pyproject" },
     { name = "sphinx-rtd-theme" },
+    { name = "tomli" },
 ]
 
 [package.metadata]
@@ -212,6 +213,7 @@ dev = [
     { name = "sphinx-autodoc-typehints", specifier = ">=1.19.4" },
     { name = "sphinx-pyproject", specifier = ">=0.1.0" },
     { name = "sphinx-rtd-theme", specifier = ">=1.0.0" },
+    { name = "tomli", specifier = ">=2.3.0" },
 ]
 
 [[package]]
