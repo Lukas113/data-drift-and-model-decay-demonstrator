@@ -12,7 +12,7 @@ test:
     uv run pytest
 
 run:
-    uv run src/ddmd_demonstrator/main.py
+    uv run src/ddmd_demonstrator/inference/object_detection.py
 
 mypy:
     uv run mypy src

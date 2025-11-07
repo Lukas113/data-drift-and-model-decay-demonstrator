@@ -178,17 +178,25 @@ def get_model_categories(
     return list(result)
 
 
-def get_augmentation(session: Session, name: str) -> ImageAugmentation | None:
+def get_augmentation(
+    session: Session,
+    name: str,
+    parameter: float | None,
+) -> ImageAugmentation | None:
     """Get single augmentation from DB.
 
     Args:
         session: DB session
         name: name of the augmentation
+        parameter: strength of the augmentation
 
     Returns:
         one single augmentation or None
     """
-    stmt = select(ImageAugmentation).where(ImageAugmentation.name == name)
+    stmt = select(ImageAugmentation).where(
+        ImageAugmentation.name == name,
+        ImageAugmentation.strength == parameter,
+    )
     return first(session.exec(stmt), None)
 
 

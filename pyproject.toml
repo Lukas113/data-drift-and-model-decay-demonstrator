@@ -211,6 +211,9 @@ select = [
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
 [tool.pydoclint]
 # Pydoclint is a Python docstring linter to check whether a docstring's
 # sections (arguments, returns, raises, ...) match the function signature or

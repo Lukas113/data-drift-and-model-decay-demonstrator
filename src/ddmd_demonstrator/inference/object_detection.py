@@ -10,8 +10,8 @@ from tqdm import tqdm
 
 from ddmd_demonstrator.augmentations.image import (
     ImageAugmentation,
+    augmentations as image_augmentations,
 )
-from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 from ddmd_demonstrator.config import ObjectDetectionConfig
 from ddmd_demonstrator.dataset import (
     DemonstratorDataset,
@@ -21,26 +21,12 @@ from ddmd_demonstrator.dataset import (
 )
 from ddmd_demonstrator.persistance import (
     Dataset as DBDataset,
-)
-from ddmd_demonstrator.persistance import (
     DatasetCategory as DBDatasetCategory,
-)
-from ddmd_demonstrator.persistance import (
     ImageAugmentation as DBImageAugmentation,
-)
-from ddmd_demonstrator.persistance import (
     Model as DBModel,
-)
-from ddmd_demonstrator.persistance import (
     ModelCategory as DBModelCategory,
-)
-from ddmd_demonstrator.persistance import (
     ObjectDetectionEvalResult as DBDetectionResult,
-)
-from ddmd_demonstrator.persistance import (
     ObjectDetectionGroundTruth as DBDetectionGroundTruth,
-)
-from ddmd_demonstrator.persistance import (
     create_db_and_tables,
     get_augmentation,
     get_dataset_categories,
@@ -78,7 +64,9 @@ def _store_general_dataset_information[T_in, T_out](
 def _store_image_augmentation_information(
     session: Session, augmentation: ImageAugmentation
 ) -> DBImageAugmentation:
-    if existing_augmentation := get_augmentation(session, augmentation.get_name()):
+    if existing_augmentation := get_augmentation(
+        session, augmentation.get_name(), augmentation.parameter
+    ):
         return existing_augmentation
 
     else:
@@ -246,6 +234,7 @@ def _run_inference_single_augmentation(
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
     db_augment = _store_image_augmentation_information(session, augmentation)
+
     db_model = _store_model_information(session, model.get_modelinfo())
     db_dataset_categories = _store_dataset_category_information(session, dataset, db_ds)
     db_model_categories = _store_model_category_information(session, model, db_model)
@@ -263,6 +252,14 @@ def _run_inference_single_augmentation(
         )
     }
 
+    ground_truth_already_stored_image_ids: set[str] = {
+        res.image_id
+        for res in query_detection_ground_truth(
+            session,
+            dataset=db_ds,
+        )
+    }
+
     # run batchwise inference
     bs = 10
     for image_batch, model_targets in tqdm(
@@ -272,6 +269,9 @@ def _run_inference_single_augmentation(
             input_filter=lambda image: image.id not in inferred_image_ids,
         ),
         total=ceil(len(dataset) / bs),
+        desc=f"model={db_model.shortname}, dataset={dataset.shortname}, augmentation={
+            augmentation.get_name()
+        }",
     ):
         assert image_batch, "no images in batch"
         preds = model.run([augmentation(img) for img in image_batch])
@@ -280,16 +280,6 @@ def _run_inference_single_augmentation(
         for image, predictions, ground_truths in zip(
             image_batch, preds, model_targets, strict=True
         ):
-            # add ground truth
-            # TODO: check if ground truth for this dataset is already stored
-            _store_object_detection_ground_truth(
-                session,
-                ground_truths,
-                image_id=image.id,
-                dataset=db_ds,
-                db_categories=db_dataset_categories,
-            )
-
             # add model results
             _store_object_detection_results(
                 session,
@@ -300,6 +290,16 @@ def _run_inference_single_augmentation(
                 augmentation=db_augment,
                 db_categories=db_model_categories,
             )
+
+            # add ground truth
+            if image.id not in ground_truth_already_stored_image_ids:
+                _store_object_detection_ground_truth(
+                    session,
+                    ground_truths,
+                    image_id=image.id,
+                    dataset=db_ds,
+                    db_categories=db_dataset_categories,
+                )
 
 
 def run_inference(config: ObjectDetectionConfig) -> None:
@@ -372,7 +372,9 @@ def run_inference(config: ObjectDetectionConfig) -> None:
             # query db to check results
             db_model = one(get_models(session, longname=model.get_modelinfo().longname))
             db_dataset = one(get_datasets(session, longname=dataset.longname))
-            db_augmentation = get_augmentation(session, name=augmentation.get_name())
+            db_augmentation = get_augmentation(
+                session, name=augmentation.get_name(), parameter=augmentation.parameter
+            )
             assert db_augmentation is not None
 
             results = query_detection_result(
