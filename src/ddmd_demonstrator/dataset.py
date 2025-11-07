@@ -115,7 +115,6 @@ class DatasetRegistry(Registry[type[DemonstratorDataset[Any, Any]]]):
         identifier: str,
         _kwargs: dict[str, Any],
     ) -> type[DemonstratorDataset[Any, Any]]:
-        print(to_be_registered)
         to_be_registered._longname = identifier
         return to_be_registered
 
