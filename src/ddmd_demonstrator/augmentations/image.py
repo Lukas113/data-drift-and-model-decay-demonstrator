@@ -30,11 +30,15 @@ class ImageAugmentation(ABC):
         super().__init__()
 
         if self.is_parameterized() and parameter is None:
-            msg = "no parameter is supplied but the augmentation is parameterized"
+            msg = f"augmentation `{
+                self._name
+            }` is parameterized but no parameter is provided"
             raise ValueError(msg)
 
         if not self.is_parameterized() and parameter is not None:
-            msg = "augmentation is not parameterized but a parameter is provided"
+            msg = f"augmentation `{
+                self._name
+            }` is not parameterized but a parameter is provided"
             raise ValueError(msg)
 
         self._parameter = parameter
