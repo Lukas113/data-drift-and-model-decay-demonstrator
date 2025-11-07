@@ -294,7 +294,39 @@ def _run_inference_single_augmentation(
 
 
 def run_inference(config: ObjectDetectionConfig) -> None:
-    """Run object detection inference on all models and datasets."""
+    """Run object detection inference on all models and datasets.
+
+    Raises:
+        RuntimeError: if models, datasets or augmentations specified in the config
+                      can not be found
+    """
+    # check models are available
+    for model_url in config.inference_config.model_urls:
+        try:
+            ObjectDetectionModel(url=model_url).get_modelinfo()
+        except Exception as ex:
+            msg = " ".join(
+                [
+                    f"Error requesting model info from model at `{model_url}`.",
+                    "Make sure the model base url is correct and the server is running",
+                ]
+            )
+            raise RuntimeError(msg) from ex
+
+    # check datasets are available
+    for dataset_name in config.inference_config.datasets:
+        if dataset_name not in datasets:
+            msg = f"Dataset `{dataset_name}` could not be found in dataset registry"
+            raise RuntimeError(msg)
+
+    # check augmentations are available
+    for aug_cfg in config.inference_config.augmentation_configs:
+        if aug_cfg.name not in image_augmentations:
+            msg = f"Augmentation `{
+                aug_cfg.name
+            }` could not be found in image augmentations registry"
+            raise RuntimeError(msg)
+
     engine = create_engine("sqlite:///test.db")
     create_db_and_tables(engine)
     with Session(engine) as session:

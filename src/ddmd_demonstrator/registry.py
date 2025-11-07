@@ -12,7 +12,7 @@ class Registry[T](Mapping[str, T]):
         super().__init__()
         self._registered: dict[str, T] = {}
 
-    def register(self, identifier: str, **kwargs: dict[str, Any]) -> Callable[[T], T]:
+    def register(self, identifier: str, **kwargs: Any) -> Callable[[T], T]:
         """Register a new class.
 
         Args:

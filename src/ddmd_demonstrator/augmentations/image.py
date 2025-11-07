@@ -9,6 +9,7 @@ from typing import Final
 from abc import ABC, abstractmethod
 from typing import override
 from ddmd_demonstrator.tasks import EvaluationImage
+from collections.abc import Callable
 from PIL.Image import Image as PILImage
 
 
@@ -16,10 +17,26 @@ class ImageAugmentation(ABC):
     """Base class for image augmentations."""
 
     _name: str
+    _parameterized: bool
 
     def __init__(self, parameter: float | None = None) -> None:
-        """Create a new augmentation instance."""
+        """Create a new augmentation instance.
+
+        Raises:
+            ValueError: if a parameter is provided but the augmentation does not
+                        support parameters or vice versa
+
+        """
         super().__init__()
+
+        if self.is_parameterized() and parameter is None:
+            msg = "no parameter is supplied but the augmentation is parameterized"
+            raise ValueError(msg)
+
+        if not self.is_parameterized() and parameter is not None:
+            msg = "augmentation is not parameterized but a parameter is provided"
+            raise ValueError(msg)
+
         self._parameter = parameter
 
     @property
@@ -28,9 +45,13 @@ class ImageAugmentation(ABC):
         return self._parameter
 
     @classmethod
-    @abstractmethod
-    def supports_parameter(cls) -> bool:
-        """Check if the augmentation supports a parameter."""
+    def is_parameterized(cls) -> bool:
+        """Check if the augmentation supports a parameter.
+
+        Returns:
+            True if a parameter is supported
+        """
+        return cls._parameterized
 
     @classmethod
     def get_name(cls) -> str:
@@ -73,6 +94,13 @@ class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
     """Registry for image augmentations."""
 
     @override
+    def register(
+        self, identifier: str, *, parameterized: bool, **kwargs: Any
+    ) -> Callable[[type[ImageAugmentation]], type[ImageAugmentation]]:
+        kwargs["parameterized"] = parameterized
+        return super().register(identifier, **kwargs)
+
+    @override
     def before_registration(
         self,
         to_be_registered: type[ImageAugmentation],
@@ -80,13 +108,14 @@ class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
         _kwargs: dict[str, Any],
     ) -> type[ImageAugmentation]:
         to_be_registered._name = identifier
+        to_be_registered._parameterized = _kwargs["parameterized"]
         return to_be_registered
 
 
 augmentations: Final[ImageAugmentationRegistry] = ImageAugmentationRegistry()
 
 
-@augmentations.register("Identity")
+@augmentations.register("Identity", parameterized=False)
 class IdentityAugmentation(ImageAugmentation):
     """Augmentation that does nothing."""
 
@@ -108,7 +137,7 @@ class IdentityAugmentation(ImageAugmentation):
         return image
 
 
-@augmentations.register("JPEG Compression")
+@augmentations.register("JPEG Compression", parameterized=True)
 class JPEGAugmentation(ImageAugmentation):
     """JPEG compression augmentation."""
 
@@ -121,33 +150,19 @@ class JPEGAugmentation(ImageAugmentation):
             return Image.open(buffer).copy()
 
 
-@augmentations.register("Brightness")
+@augmentations.register("Brightness", parameterized=True)
 class BrightnessAugmentation(ImageAugmentation):
     """Brightness augmentation."""
 
-    def __init__(self, parameter: float) -> None:
-        """Create a new brightness augmentation."""
-        super().__init__()
-        self._param = parameter
-
-    @override
-    @classmethod
-    def supports_parameter(cls) -> bool:
-        return True
-
     @override
     def apply(self, image: PILImage) -> PILImage:
-        return ImageEnhance.Brightness(image).enhance(self._param)
+        assert self.parameter is not None
+        return ImageEnhance.Brightness(image).enhance(self.parameter)
 
 
-@augmentations.register("Grayscale")
+@augmentations.register("Grayscale", parameterized=False)
 class GrayscaleAugmentation(ImageAugmentation):
     """Grayscale augmentation."""
-
-    @override
-    @classmethod
-    def supports_parameter(cls) -> bool:
-        return False
 
     @override
     def apply(self, image: PILImage) -> PILImage:
