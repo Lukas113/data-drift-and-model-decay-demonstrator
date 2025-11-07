@@ -46,7 +46,7 @@ class DetectionResult(BaseModel):
 
 def get_model(name: str) -> YOLO:
     if name not in models:
-        models[name] = YOLO(name)
+        models[name] = YOLO(f"{name}.pt")
 
     return models[name]
 

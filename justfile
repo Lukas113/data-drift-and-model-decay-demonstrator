@@ -12,3 +12,9 @@ run:
 
 mypy:
     uv run mypy src
+
+run-ultralytics-minimal:
+    uv run --with flask flask --app model_adapters/ultralytics_minimal/ultralytics_yolo11n run 
+
+run-ultralytics-multi:
+    uv run --with "flask,ultralytics" flask --app model_adapters/ultralytics_multi/ultralytics_multi run 

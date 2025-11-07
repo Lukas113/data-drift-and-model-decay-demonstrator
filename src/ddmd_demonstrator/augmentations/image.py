@@ -1,7 +1,10 @@
 """Augmentations for images."""
 
 from PIL import Image, ImageEnhance
+from ddmd_demonstrator.registry import Registry
+from typing import Any
 from io import BytesIO
+from typing import Final
 
 from abc import ABC, abstractmethod
 from typing import override
@@ -12,7 +15,9 @@ from PIL.Image import Image as PILImage
 class ImageAugmentation(ABC):
     """Base class for image augmentations."""
 
-    def __init__(self, parameter: int | None = None) -> None:
+    _name: str
+
+    def __init__(self, parameter: float | None = None) -> None:
         """Create a new augmentation instance."""
         super().__init__()
         self._parameter = parameter
@@ -28,9 +33,13 @@ class ImageAugmentation(ABC):
         """Check if the augmentation supports a parameter."""
 
     @classmethod
-    @abstractmethod
     def get_name(cls) -> str:
-        """Get the name of the augmentation."""
+        """Get the name of the augmentation.
+
+        Returns:
+            name of the augmentation
+        """
+        return cls._name
 
     @abstractmethod
     def apply(self, image: PILImage) -> PILImage:
@@ -60,13 +69,26 @@ class ImageAugmentation(ABC):
             return image.model_copy(update={"content": buffer.getvalue()})
 
 
-class IdentityAugmentation(ImageAugmentation):
-    """Augmentation that does nothing."""
+class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
+    """Registry for image augmentations."""
 
     @override
-    @classmethod
-    def get_name(cls) -> str:
-        return "Identity"
+    def before_registration(
+        self,
+        to_be_registered: type[ImageAugmentation],
+        identifier: str,
+        _kwargs: dict[str, Any],
+    ) -> type[ImageAugmentation]:
+        to_be_registered._name = identifier
+        return to_be_registered
+
+
+augmentations: Final[ImageAugmentationRegistry] = ImageAugmentationRegistry()
+
+
+@augmentations.register("Identity")
+class IdentityAugmentation(ImageAugmentation):
+    """Augmentation that does nothing."""
 
     @override
     def apply(self, image: PILImage) -> PILImage:
@@ -86,13 +108,9 @@ class IdentityAugmentation(ImageAugmentation):
         return image
 
 
+@augmentations.register("JPEG Compression")
 class JPEGAugmentation(ImageAugmentation):
     """JPEG compression augmentation."""
-
-    @override
-    @classmethod
-    def get_name(cls) -> str:
-        return "JPEG Compression"
 
     @override
     def apply(self, image: PILImage) -> PILImage:
@@ -103,6 +121,7 @@ class JPEGAugmentation(ImageAugmentation):
             return Image.open(buffer).copy()
 
 
+@augmentations.register("Brightness")
 class BrightnessAugmentation(ImageAugmentation):
     """Brightness augmentation."""
 
@@ -110,11 +129,6 @@ class BrightnessAugmentation(ImageAugmentation):
         """Create a new brightness augmentation."""
         super().__init__()
         self._param = parameter
-
-    @override
-    @classmethod
-    def get_name(cls) -> str:
-        return "Brightness"
 
     @override
     @classmethod
@@ -126,13 +140,9 @@ class BrightnessAugmentation(ImageAugmentation):
         return ImageEnhance.Brightness(image).enhance(self._param)
 
 
+@augmentations.register("Grayscale")
 class GrayscaleAugmentation(ImageAugmentation):
     """Grayscale augmentation."""
-
-    @override
-    @classmethod
-    def get_name(cls) -> str:
-        return "Grayscale"
 
     @override
     @classmethod

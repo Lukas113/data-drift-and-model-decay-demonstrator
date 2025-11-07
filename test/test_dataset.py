@@ -7,7 +7,7 @@ from ddmd_demonstrator.tasks import EvaluationImage
 @pytest.fixture
 def COCO128() -> Coco128Dataset:
     return Coco128Dataset(
-        root=Path("test/data/COCO128val/"),
+        root_path=Path("test/data/COCO128val/"),
         annotations_path=Path("test/data/COCO128val/instances_val2017.json"),
     )
 

@@ -1,14 +1,16 @@
 """Datasets for evaluation tasks."""
 
 from pathlib import Path
+from typing import Final
 from collections.abc import Sequence, Iterable, Callable
 import json
 from typing import NewType
 
-from typing import override
+from typing import override, Any
 
 from collections.abc import Iterator
 from abc import ABC, abstractmethod
+from ddmd_demonstrator.registry import Registry
 from ddmd_demonstrator.tasks import (
     BoundingBox,
     Category,
@@ -23,15 +25,17 @@ CategoryID = NewType("CategoryID", str)
 class DemonstratorDataset[T_in, T_out](ABC):
     """Base class for demonstrator datasets."""
 
+    _longname: str
+
     @property
     @abstractmethod
     def shortname(self) -> str:
         """Shorter, more informal name of the dataset."""
 
     @property
-    @abstractmethod
     def longname(self) -> str:
         """Longer, formal name of the dataset."""
+        return type(self)._longname
 
     @abstractmethod
     def __getitem__(self, index: int) -> tuple[T_in, T_out]: ...
@@ -101,17 +105,39 @@ def batch[T_in, T_out](
         yield accs
 
 
+class DatasetRegistry(Registry[type[DemonstratorDataset[Any, Any]]]):
+    """Registry for all dataset classes."""
+
+    @override
+    def before_registration(
+        self,
+        to_be_registered: type[DemonstratorDataset[Any, Any]],
+        identifier: str,
+        _kwargs: dict[str, Any],
+    ) -> type[DemonstratorDataset[Any, Any]]:
+        print(to_be_registered)
+        to_be_registered._longname = identifier
+        return to_be_registered
+
+
+datasets: Final[DatasetRegistry] = DatasetRegistry()
+
+
+@datasets.register("Coco128 Validation")
 class Coco128Dataset(ObjectDetectionDataset):
     """Coco 128 Dataset."""
 
-    def __init__(self, root: Path, annotations_path: Path) -> None:
+    def __init__(self, root_path: Path | str, annotations_path: Path | str) -> None:
         """Create a new dataset instance.
 
         Args:
-            root: path to dataset root
+            root_path: path to dataset root
             annotations_path: path to annotations json file
         """
         super().__init__()
+
+        root_path = Path(root_path)
+        annotations_path = Path(annotations_path)
         annotations = json.loads(annotations_path.read_text(encoding="utf-8"))
         self._categories: dict[CategoryID, Category] = {
             CategoryID(str(cat["id"])): Category(
@@ -120,7 +146,7 @@ class Coco128Dataset(ObjectDetectionDataset):
             for cat in annotations["categories"]
         }
         self.images: list[tuple[ImageID, Path]] = [
-            (ImageID(str(img["id"])), root / img["file_name"])
+            (ImageID(str(img["id"])), root_path / img["file_name"])
             for img in sorted(annotations["images"], key=lambda ann: ann["id"])
         ]
 
@@ -140,11 +166,6 @@ class Coco128Dataset(ObjectDetectionDataset):
     @override
     def shortname(self) -> str:
         return "Coco128"
-
-    @property
-    @override
-    def longname(self) -> str:
-        return "128 Image subset of COCO 2017 train set"
 
     @override
     def get_categories(self) -> list[Category]:

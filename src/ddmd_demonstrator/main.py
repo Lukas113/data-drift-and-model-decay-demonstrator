@@ -1,18 +1,21 @@
 """Main evaluation script."""
 
-from ddmd_demonstrator.augmentations.image import GrayscaleAugmentation
+from itertools import product
+
+from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 
 from math import ceil
+
 
 from more_itertools import one
 from tqdm import tqdm
 
-from pathlib import Path
+from ddmd_demonstrator.config import ObjectDetectionConfig
 from ddmd_demonstrator.dataset import (
-    Coco128Dataset,
     DemonstratorDataset,
     ObjectDetectionDataset,
     batch,
+    datasets,
 )
 from ddmd_demonstrator.persistance import (
     get_datasets,
@@ -225,7 +228,7 @@ def _store_object_detection_ground_truth(
         session.commit()
 
 
-def evaluate_object_detection(
+def _run_inference_single_augmentation(
     session: Session,
     dataset: ObjectDetectionDataset,
     augmentation: ImageAugmentation,
@@ -269,6 +272,7 @@ def evaluate_object_detection(
             image_batch, preds, model_targets, strict=True
         ):
             # add ground truth
+            # TODO: check if ground truth for this dataset is already stored
             _store_object_detection_ground_truth(
                 session,
                 ground_truths,
@@ -289,46 +293,64 @@ def evaluate_object_detection(
             )
 
 
-def main() -> None:
-    """Main method."""
-    model = ObjectDetectionModel(url="http://localhost:5000/yolo11s")
-    dataset = Coco128Dataset(
-        root=Path("data/COCO128/val2017/"),
-        annotations_path=Path("data/COCO128/annotations/instances_val2017.json"),
-    )
-    augmentation = GrayscaleAugmentation()
+def run_inference(config: ObjectDetectionConfig) -> None:
+    """Run object detection inference on all models and datasets."""
     engine = create_engine("sqlite:///test.db")
     create_db_and_tables(engine)
     with Session(engine) as session:
-        evaluate_object_detection(
-            session,
-            dataset,
-            augmentation,
-            model,
-        )
+        aug_cfgs: list[tuple[str, float | None]] = [
+            (cfg.name, param)
+            for cfg in config.inference_config.augmentation_configs
+            for param in ([None] if cfg.parameter is None else cfg.parameter)
+        ]
+        for model_url, dataset_name, (
+            augmentation_name,
+            augmentation_parameter,
+        ) in product(
+            config.inference_config.model_urls,
+            config.inference_config.datasets,
+            aug_cfgs,
+        ):
+            model = ObjectDetectionModel(url=model_url)
+            dataset_init_args = config.dataset_configs[dataset_name]
+            dataset = datasets[dataset_name](**dataset_init_args)
+            assert isinstance(dataset, ObjectDetectionDataset), (
+                "dataset must be an ObjectDetectionDataset"
+            )
+            augmentation = image_augmentations[augmentation_name](
+                augmentation_parameter
+            )
 
-        # query db to check results
-        db_model = one(get_models(session, longname=model.get_modelinfo().longname))
-        db_dataset = one(get_datasets(session, longname=dataset.longname))
-        db_augmentation = get_augmentation(session, name=augmentation.get_name())
-        assert db_augmentation is not None
+            _run_inference_single_augmentation(
+                session,
+                dataset,
+                augmentation,
+                model,
+            )
 
-        results = query_detection_result(
-            session,
-            model=db_model,
-            dataset=db_dataset,
-            augmentation=db_augmentation,
-        )
+            # query db to check results
+            db_model = one(get_models(session, longname=model.get_modelinfo().longname))
+            db_dataset = one(get_datasets(session, longname=dataset.longname))
+            db_augmentation = get_augmentation(session, name=augmentation.get_name())
+            assert db_augmentation is not None
 
-        print(f"{len(results)=}")
+            results = query_detection_result(
+                session,
+                model=db_model,
+                dataset=db_dataset,
+                augmentation=db_augmentation,
+            )
 
-        truths = query_detection_ground_truth(
-            session,
-            dataset=db_dataset,
-        )
+            print(f"{len(results)=}")
 
-        print(f"{len(truths)=}")
+            truths = query_detection_ground_truth(
+                session,
+                dataset=db_dataset,
+            )
+
+            print(f"{len(truths)=}")
 
 
 if __name__ == "__main__":
-    main()
+    cfg = ObjectDetectionConfig.load("config.toml")
+    run_inference(cfg)

@@ -12,6 +12,7 @@ dependencies = [
     "numpy >= 2.2.0",
     "pillow>=12.0.0",
     "pydantic>=2.12.3",
+    "pyserde[toml]>=0.23.0",
     "sqlalchemy>=2.0.44",
     "sqlmodel>=0.0.27",
     "tqdm>=4.67.1",
