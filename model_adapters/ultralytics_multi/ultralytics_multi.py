@@ -1,19 +1,20 @@
 from __future__ import annotations
-from typing import Any
+
+import sys
 from base64 import b64decode
-from typing import TYPE_CHECKING
+from io import BytesIO
+from typing import TYPE_CHECKING, Any
+
 from flask import Flask, request
 from PIL import Image
-from io import BytesIO
+from pydantic import BaseModel
 from ultralytics import YOLO
 
-
 if TYPE_CHECKING:
-    from ultralytics.engine.results import Results
     from PIL.Image import Image as PILImage
     from torch import Tensor
+    from ultralytics.engine.results import Results
 
-from pydantic import BaseModel
 
 app = Flask(__name__)
 models: dict[str, YOLO] = {}
@@ -82,6 +83,14 @@ def run(model_name: str) -> list[list[dict[str, Any]]]:
 
     # postprocess results
     return [convert_result(res) for res in results]
+
+
+@app.route("/shutdown", methods=["GET", "POST"])
+def shutdown():
+    if request.method == "GET":
+        return "use post request to shutdown server instance"
+
+    sys.exit()
 
 
 def decode_image(base64_data: str) -> PILImage:

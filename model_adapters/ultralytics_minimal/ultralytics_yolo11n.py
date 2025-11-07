@@ -1,6 +1,8 @@
 from base64 import b64decode
 from flask import Flask, request
 from PIL import Image
+import os
+import signal
 from typing import Any
 from io import BytesIO
 from PIL.Image import Image as PILImage
@@ -42,6 +44,15 @@ def run():
 
     # postprocess results
     return [convert_result(res) for res in results]
+
+
+@app.route("/shutdown", methods=["GET", "POST"])
+def shutdown():
+    if request.method == "GET":
+        return "use post request to shutdown server instance"
+
+    os.kill(os.getpid(), signal.SIGINT)
+    return "shutting down"
 
 
 def decode_image(base64_data: str) -> PILImage:
