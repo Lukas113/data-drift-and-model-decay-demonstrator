@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-
 from dataclasses import dataclass
-from typing import Any
-from serde.toml import from_toml
-
 from pathlib import Path
+from typing import Any
+
+from serde.toml import from_toml
 
 
 @dataclass

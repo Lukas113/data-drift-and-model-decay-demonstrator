@@ -1,5 +1,7 @@
-import pytest
 from pathlib import Path
+
+import pytest
+
 from ddmd_demonstrator.dataset import Coco128Dataset
 from ddmd_demonstrator.tasks import EvaluationImage
 

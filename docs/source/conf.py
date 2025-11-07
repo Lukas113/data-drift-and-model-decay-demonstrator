@@ -2,9 +2,7 @@ from pathlib import Path
 
 import toml
 
-
 from ddmd_demonstrator import __version__
-
 
 with Path("../../pyproject.toml").open("r", encoding="utf-8") as f:
     pyproject = toml.load(f)

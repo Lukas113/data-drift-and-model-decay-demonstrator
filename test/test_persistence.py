@@ -1,16 +1,16 @@
-from ddmd_demonstrator.persistance import (
-    DatasetCategory,
-    Model,
-    create_db_and_tables,
-    Dataset,
-    ObjectDetectionEvalResult,
-    ImageAugmentation,
-    get_datasets,
-)
-
-from sqlmodel import create_engine, Session, select
 import pytest
 from sqlalchemy import Engine
+from sqlmodel import Session, create_engine, select
+
+from ddmd_demonstrator.persistance import (
+    Dataset,
+    DatasetCategory,
+    ImageAugmentation,
+    Model,
+    ObjectDetectionEvalResult,
+    create_db_and_tables,
+    get_datasets,
+)
 
 
 @pytest.fixture

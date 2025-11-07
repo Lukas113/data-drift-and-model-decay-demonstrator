@@ -1,14 +1,14 @@
-from base64 import b64decode
-from flask import Flask, request
-from PIL import Image
 import os
 import signal
-from typing import Any
+from base64 import b64decode
 from io import BytesIO
+from typing import Any
+
+from flask import Flask, request
+from PIL import Image
 from PIL.Image import Image as PILImage
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
-
 
 app = Flask(__name__)
 model = YOLO("yolo11n.pt")

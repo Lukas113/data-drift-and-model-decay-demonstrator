@@ -1,11 +1,10 @@
 """Persistance functionality."""
 
-from more_itertools import first
-
 from datetime import datetime
 
+from more_itertools import first
 from sqlalchemy import Engine
-from sqlmodel import Field, SQLModel, Session, select
+from sqlmodel import Field, Session, SQLModel, select
 
 
 class DatasetCategory(SQLModel, table=True):

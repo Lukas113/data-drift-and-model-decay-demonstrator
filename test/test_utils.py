@@ -1,5 +1,5 @@
-from hypothesis import given
 import hypothesis.strategies as st
+from hypothesis import given
 
 from ddmd_demonstrator.utils import decode_base64, encode_base64
 

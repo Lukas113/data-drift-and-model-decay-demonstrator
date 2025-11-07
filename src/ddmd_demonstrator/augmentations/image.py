@@ -1,16 +1,15 @@
 """Augmentations for images."""
 
-from PIL import Image, ImageEnhance
-from ddmd_demonstrator.registry import Registry
-from typing import Any
-from io import BytesIO
-from typing import Final
-
 from abc import ABC, abstractmethod
-from typing import override
-from ddmd_demonstrator.tasks import EvaluationImage
 from collections.abc import Callable
+from io import BytesIO
+from typing import Any, Final, override
+
+from PIL import Image, ImageEnhance
 from PIL.Image import Image as PILImage
+
+from ddmd_demonstrator.registry import Registry
+from ddmd_demonstrator.tasks import EvaluationImage
 
 
 class ImageAugmentation(ABC):

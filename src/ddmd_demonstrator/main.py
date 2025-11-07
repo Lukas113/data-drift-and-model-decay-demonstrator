@@ -1,15 +1,17 @@
 """Main evaluation script."""
 
+from collections.abc import Sequence
 from itertools import product
-
-from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
-
 from math import ceil
 
-
 from more_itertools import one
+from sqlmodel import Session, create_engine
 from tqdm import tqdm
 
+from ddmd_demonstrator.augmentations.image import (
+    ImageAugmentation,
+)
+from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 from ddmd_demonstrator.config import ObjectDetectionConfig
 from ddmd_demonstrator.dataset import (
     DemonstratorDataset,
@@ -18,34 +20,41 @@ from ddmd_demonstrator.dataset import (
     datasets,
 )
 from ddmd_demonstrator.persistance import (
-    get_datasets,
-    query_detection_ground_truth,
     Dataset as DBDataset,
-    create_db_and_tables,
-    get_models,
-    get_dataset_categories,
-    get_model_categories,
-    Model as DBModel,
-    ObjectDetectionEvalResult as DBDetectionResult,
-    ObjectDetectionGroundTruth as DBDetectionGroundTruth,
-    get_augmentation,
-    ImageAugmentation as DBImageAugmentation,
-    ModelCategory as DBModelCategory,
+)
+from ddmd_demonstrator.persistance import (
     DatasetCategory as DBDatasetCategory,
+)
+from ddmd_demonstrator.persistance import (
+    ImageAugmentation as DBImageAugmentation,
+)
+from ddmd_demonstrator.persistance import (
+    Model as DBModel,
+)
+from ddmd_demonstrator.persistance import (
+    ModelCategory as DBModelCategory,
+)
+from ddmd_demonstrator.persistance import (
+    ObjectDetectionEvalResult as DBDetectionResult,
+)
+from ddmd_demonstrator.persistance import (
+    ObjectDetectionGroundTruth as DBDetectionGroundTruth,
+)
+from ddmd_demonstrator.persistance import (
+    create_db_and_tables,
+    get_augmentation,
+    get_dataset_categories,
+    get_datasets,
+    get_model_categories,
+    get_models,
+    query_detection_ground_truth,
     query_detection_result,
 )
-from ddmd_demonstrator.augmentations.image import (
-    ImageAugmentation,
-)
-from sqlmodel import Session, create_engine
-
 from ddmd_demonstrator.tasks import (
-    ObjectDetectionModel,
     ModelInfo,
+    ObjectDetectionModel,
     ObjectDetectionResult,
 )
-
-from collections.abc import Sequence
 
 
 def _store_general_dataset_information[T_in, T_out](

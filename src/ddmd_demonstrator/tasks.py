@@ -1,17 +1,18 @@
 """Definitions of model evaluation interfaces."""
 
-from pydantic.json import pydantic_encoder
+import json
+from collections.abc import Sequence
+from io import BytesIO
+from typing import Annotated, Literal
+
+import httpx
+from httpx import Headers
 from PIL import Image
 from PIL.Image import Image as PILImage
-from httpx import Headers
-import json
-from io import BytesIO
-from typing import Literal
 from pydantic import BaseModel, PlainSerializer, TypeAdapter
-from typing import Annotated
+from pydantic.json import pydantic_encoder
+
 from ddmd_demonstrator.utils import encode_base64
-import httpx
-from collections.abc import Sequence
 
 
 class ModelInfo(BaseModel):

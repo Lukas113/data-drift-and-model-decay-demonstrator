@@ -1,6 +1,6 @@
 """Abstract implementation of a function/class registry."""
 
-from collections.abc import Mapping, Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 

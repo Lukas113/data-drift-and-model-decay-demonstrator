@@ -1,15 +1,11 @@
 """Datasets for evaluation tasks."""
 
-from pathlib import Path
-from typing import Final
-from collections.abc import Sequence, Iterable, Callable
 import json
-from typing import NewType
-
-from typing import override, Any
-
-from collections.abc import Iterator
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from pathlib import Path
+from typing import Any, Final, NewType, override
+
 from ddmd_demonstrator.registry import Registry
 from ddmd_demonstrator.tasks import (
     BoundingBox,
