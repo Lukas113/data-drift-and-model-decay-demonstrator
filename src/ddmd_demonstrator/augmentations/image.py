@@ -97,7 +97,7 @@ class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
     """Registry for image augmentations."""
 
     @override
-    def register(
+    def register(  # type: ignore[override]
         self, identifier: str, *, parameterized: bool, **kwargs: Any
     ) -> Callable[[type[ImageAugmentation]], type[ImageAugmentation]]:
         kwargs["parameterized"] = parameterized
@@ -170,3 +170,17 @@ class GrayscaleAugmentation(ImageAugmentation):
     @override
     def apply(self, image: PILImage) -> PILImage:
         return ImageEnhance.Color(image).enhance(0.0)
+
+
+@augmentations.register("Contrast", parameterized=True)
+class ContrastAugmentation(ImageAugmentation):
+    """Contrast augmentation.
+
+    A parameter of 0.0 gives a solid gray image.
+    A factor of 1.0 gives the original image.
+    """
+
+    @override
+    def apply(self, image: PILImage) -> PILImage:
+        assert self.parameter is not None
+        return ImageEnhance.Contrast(image).enhance(self.parameter)
