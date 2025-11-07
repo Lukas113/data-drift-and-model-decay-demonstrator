@@ -24,6 +24,10 @@ class Registry[T](Mapping[str, T]):
         """
 
         def f(decorated_cls: T) -> T:
+            if identifier in self._registered:
+                msg = f"identifiers must be unique but `{identifier}` is already used"
+                raise ValueError(msg)
+
             self._registered[identifier] = self.before_registration(
                 decorated_cls, identifier, kwargs
             )

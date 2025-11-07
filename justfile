@@ -2,9 +2,13 @@ _default:
     @just --list
 
 
-check:
+lint:
     uv run ruff check --fix
     uv run mypy src
+
+check: test lint
+
+test:
     uv run pytest
 
 run:

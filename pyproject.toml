@@ -38,7 +38,7 @@ dev = [
     "sphinx-autodoc-annotation >= 1.0.post1",
     # Git pre-commit hooks
     "pre-commit >= 3.3.0",
-    "hypothesis>=6.146.0",
+    "hypothesis[numpy]>=6.146.0",
 ]
 
 [build-system]
