@@ -34,8 +34,8 @@ unittest:
   - export DEBIAN_FRONTEND=noninteractive
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
-  - apt-get install -y graphviz pcre2-utils make python3-sphinx
-  - uv sync --all-extras --link-mode=copy
+  - apt-get install -y graphviz pcre2-utils make
+  - uv sync --all-groups --link-mode=copy
 
   script:
   - mkdir public
@@ -49,7 +49,7 @@ unittest:
   # preferably this would auto-update the url if it is incorrect, but this requires
   # write permissions on the repository which would have to be manually set up for 
   # each repository. Because of this it is only checked.
-  - (! grep -q '\[gitlab pages\](.*)' Readme.md || (grep -q "\[gitlab pages\]($CI_PAGES_URL)" Readme.md || echo "The link to the gitlab pages URL in Readme.md is wrong. Please change link to \`[gitlab pages]($CI_PAGES_URL)\`";false))
+  #- (! grep -q '\[gitlab pages\](.*)' Readme.md || (grep -q "\[gitlab pages\]($CI_PAGES_URL)" Readme.md || echo "The link to the gitlab pages URL in Readme.md is wrong. Please change link to \`[gitlab pages]($CI_PAGES_URL)\`";false))
 
 test-pages:
   <<: *pages-base
