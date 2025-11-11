@@ -80,4 +80,5 @@ docker-build:
   script:
     - bash test/endpoints/ci-script.sh
   rules:
-    - when: manual
+    - if: $BUILD_DOCKER == "true"
+      when: manual
