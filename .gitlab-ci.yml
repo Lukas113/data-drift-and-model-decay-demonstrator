@@ -15,27 +15,27 @@ format:
   script:
     - uv run ruff format --check src
   rules:
-    - if $CI_PIPELINE_SOURCE != "web"
+    - if: $CI_PIPELINE_SOURCE != "web"
 ruff:
   stage: lint
   script:
     - uv run ruff check .
   rules:
-    - if $CI_PIPELINE_SOURCE != "web"
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 mypy:
   stage: lint
   script:
     - uv run mypy --install-types --non-interactive src
   rules:
-    - if $CI_PIPELINE_SOURCE != "web"
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 unittest:
   stage: test
   script:
     - uv run pytest --verbose
   rules:
-    - if $CI_PIPELINE_SOURCE != "web"
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 .pages: &pages-base
   stage: docs
