@@ -81,6 +81,7 @@ docker-build:
   services:
     - docker:28.5-dind
   variables:  # see `test/endpoints/ci-script.sh`
+    DOCKER_HOST: tcp://docker:2376
     DOCKER_TLS_CERTDIR: "/certs"
   before_script:
     - apk update && apk upgrade && apk add --no-cache python3 py3-pip
