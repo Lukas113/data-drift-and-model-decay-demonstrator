@@ -78,9 +78,9 @@ pages:
 docker-build:
   stage: docker-build
   image:
-    name: docker:stable
+    name: docker:29.0-cli
   services:
-    - name: docker:dind
+    - name: docker:29.0-dind
       command: ["--tls=false"]
   variables:  # see `test/endpoints/ci-script.sh`
     DOCKER_HOST: "tcp://docker:2375/"
