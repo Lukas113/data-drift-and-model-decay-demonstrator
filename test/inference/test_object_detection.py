@@ -259,3 +259,25 @@ def test_add_model_categories_idempotency(mem_engine: Engine):
             model.get_categories()
         )
         assert db_cats_second == db_cats
+
+
+def test_add_model_info(mem_engine: Engine):
+    with Session(mem_engine) as session:
+        model = DummyModel()
+        assert not get_models(session), "new database must be empty"
+        db_model = _store_model_information(session, model.get_modelinfo())
+        assert db_model.id is not None
+        assert db_model.shortname == model.get_modelinfo().shortname
+        assert db_model.longname == model.get_modelinfo().longname
+        assert get_models(session) == [db_model]
+
+
+def test_add_model_info_idempotency(mem_engine: Engine):
+    with Session(mem_engine) as session:
+        model = DummyModel()
+        assert not get_models(session), "new database must be empty"
+        db_model = _store_model_information(session, model.get_modelinfo())
+        assert get_models(session) == [db_model]
+        db_model_second = _store_model_information(session, model.get_modelinfo())
+        assert get_models(session) == [db_model]
+        assert db_model == db_model_second
