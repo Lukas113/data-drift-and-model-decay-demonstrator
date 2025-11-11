@@ -4,6 +4,7 @@ from typing import cast
 
 import pytest
 from more_itertools import one
+from sqlalchemy import Engine
 from sqlmodel import Session, create_engine
 
 from ddmd_demonstrator.augmentations.image import (
@@ -12,11 +13,17 @@ from ddmd_demonstrator.augmentations.image import (
 from ddmd_demonstrator.dataset import Coco128Dataset
 from ddmd_demonstrator.inference.object_detection import (
     _run_inference_single_augmentation,
+    _store_dataset_category_information,
+    _store_general_dataset_information,
+    _store_model_category_information,
+    _store_model_information,
 )
 from ddmd_demonstrator.persistance import (
     create_db_and_tables,
     get_augmentation,
+    get_dataset_categories,
     get_datasets,
+    get_model_categories,
     get_models,
     query_detection_ground_truth,
     query_detection_result,
@@ -29,6 +36,13 @@ from ddmd_demonstrator.tasks import (
     ObjectDetectionModel,
     ObjectDetectionResult,
 )
+
+
+@pytest.fixture
+def mem_engine() -> Engine:
+    engine = create_engine("sqlite:///:memory:")
+    create_db_and_tables(engine)
+    return engine
 
 
 @pytest.fixture
@@ -65,14 +79,11 @@ class DummyModel:
         ]
 
 
-def test_ground_truths_stored_only_once(coco128: Coco128Dataset):
-    engine = create_engine("sqlite:///:memory:")
-    create_db_and_tables(engine)
-
+def test_ground_truths_stored_only_once(mem_engine: Engine, coco128: Coco128Dataset):
     class YetAnotherIdentityAugmentation(IdentityAugmentation):
         _name = "YetAnotherIdentityAugmentation"
 
-    with Session(engine) as session:
+    with Session(mem_engine) as session:
         model = DummyModel()
 
         _run_inference_single_augmentation(
@@ -101,11 +112,8 @@ def test_ground_truths_stored_only_once(coco128: Coco128Dataset):
         assert len(first_qr) == len(second_qr)
 
 
-def test_idempotence_of_run_once(coco128: Coco128Dataset):
-    engine = create_engine("sqlite:///:memory:")
-    create_db_and_tables(engine)
-
-    with Session(engine) as session:
+def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
+    with Session(mem_engine) as session:
         model = DummyModel()
         augmentation = IdentityAugmentation(None)
 
@@ -146,3 +154,108 @@ def test_idempotence_of_run_once(coco128: Coco128Dataset):
         )
 
         assert len(first_qr) == len(second_qr)
+
+
+def test_add_dataset_info(mem_engine: Engine, coco128: Coco128Dataset):
+    with Session(mem_engine) as session:
+        assert not get_datasets(session), "new database must be empty"
+
+        db_dataset = _store_general_dataset_information(session, coco128)
+
+        assert db_dataset is not None
+        assert db_dataset.id is not None
+        assert db_dataset.shortname == coco128.shortname
+        assert db_dataset.longname == coco128.longname
+
+        assert get_datasets(session) == [db_dataset]
+
+
+def test_add_dataset_info_idempotency(mem_engine: Engine, coco128: Coco128Dataset):
+    with Session(mem_engine) as session:
+        assert not get_datasets(session), "new database must be empty"
+
+        db_dataset = _store_general_dataset_information(session, coco128)
+        assert db_dataset is not None
+
+        assert get_datasets(session) == [db_dataset]
+
+        db_dataset_second = _store_general_dataset_information(session, coco128)
+        assert db_dataset == db_dataset_second
+        assert get_datasets(session) == [db_dataset], " ".join(
+            [
+                "Calling `_store_general_dataset_information`",
+                "twice resulted in two entries in DB",
+            ]
+        )
+
+
+def test_add_dataset_categories(mem_engine: Engine, coco128: Coco128Dataset):
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not get_dataset_categories(session, db_ds), "new database must be empty"
+
+        db_cats = _store_dataset_category_information(session, coco128, db_ds)
+        assert db_cats
+        assert len(db_cats) == len(coco128.get_categories())
+
+        for cat in coco128.get_categories():
+            db_cat = db_cats[cat.code]
+            assert db_cat.id is not None
+            assert db_cat.code == cat.code
+            assert db_cat.name == cat.description
+
+
+def test_add_dataset_categories_idempotency(
+    mem_engine: Engine, coco128: Coco128Dataset
+):
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not get_dataset_categories(session, db_ds), "new database must be empty"
+
+        db_cats = _store_dataset_category_information(session, coco128, db_ds)
+        assert len(db_cats) == len(coco128.get_categories())
+        assert len(get_dataset_categories(session, db_ds)) == len(
+            coco128.get_categories()
+        )
+
+        db_cats_second = _store_dataset_category_information(session, coco128, db_ds)
+        assert len(get_dataset_categories(session, db_ds)) == len(
+            coco128.get_categories()
+        )
+        assert db_cats_second == db_cats
+
+
+def test_add_model_categories(mem_engine: Engine):
+    with Session(mem_engine) as session:
+        model = DummyModel()
+        db_model = _store_model_information(session, model.get_modelinfo())
+        assert not get_model_categories(session, db_model), "new database must be empty"
+
+        db_cats = _store_model_category_information(session, model, db_model)
+        assert db_cats
+        assert len(db_cats) == len(model.get_categories())
+
+        for cat in model.get_categories():
+            db_cat = db_cats[cat.code]
+            assert db_cat.id is not None
+            assert db_cat.code == cat.code
+            assert db_cat.name == cat.description
+
+
+def test_add_model_categories_idempotency(mem_engine: Engine):
+    with Session(mem_engine) as session:
+        model = DummyModel()
+        db_model = _store_model_information(session, model.get_modelinfo())
+        assert not get_model_categories(session, db_model), "new database must be empty"
+
+        db_cats = _store_model_category_information(session, model, db_model)
+        assert len(db_cats) == len(model.get_categories())
+        assert len(get_model_categories(session, db_model)) == len(
+            model.get_categories()
+        )
+
+        db_cats_second = _store_model_category_information(session, model, db_model)
+        assert len(get_model_categories(session, db_model)) == len(
+            model.get_categories()
+        )
+        assert db_cats_second == db_cats

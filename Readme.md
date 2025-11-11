@@ -79,4 +79,4 @@ pre-commit install
 
 ## Documentation
 The full documentation of this project can be found on 
-[gitlab pages](https://ml.pages.fhnw.ch/projects/ddmd-demonstrator.git).
+[gitlab pages](https://ddmd-demonstrator-e42b7b.pages.fhnw.ch).

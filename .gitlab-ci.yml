@@ -35,13 +35,14 @@ unittest:
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
   - apt-get install -y graphviz pcre2-utils make python3-sphinx
-  - uv pip install --system .[dev]
+  - uv sync --all-extras --link-mode=copy
 
   script:
   - mkdir public
   - cd docs
-  - make html SPHINXOPTS="-W --keep-going" # treat warnings as errors but continue
+  - make text SPHINXOPTS="-W --keep-going" # treat warnings as errors but continue
   - (! pcre2grep -Mr "..\s[a-zA-Z\-]+::" build/text) # make sure no unrendered rst blocks remain 
+  - make html SPHINXOPTS="-W --keep-going" # treat warnings as errors but continue
   - cd ..
   - mv docs/build/html/* public
   # check if the gitlab pages url in Readme.md is correct

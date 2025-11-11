@@ -101,11 +101,12 @@ def _store_dataset_category_information(
     assert db_dataset.id is not None
 
     existing_categories = get_dataset_categories(session, dataset=db_dataset)
+    existing_category_codes = {cat.code for cat in existing_categories}
     for cat in dataset.get_categories():
         db_cat = DBDatasetCategory(
             dataset_id=db_dataset.id, name=cat.description, code=cat.code
         )
-        if db_cat not in existing_categories:
+        if db_cat.code not in existing_category_codes:
             session.add(db_cat)
 
     session.commit()
@@ -120,11 +121,12 @@ def _store_model_category_information(
     assert db_model.id is not None
 
     existing_categories = get_model_categories(session, model=db_model)
+    existing_category_codes = {cat.code for cat in existing_categories}
     for cat in model.get_categories():
         db_cat = DBModelCategory(
             model_id=db_model.id, name=cat.description, code=cat.code
         )
-        if db_cat not in existing_categories:
+        if db_cat.code not in existing_category_codes:
             session.add(db_cat)
 
     session.commit()
