@@ -15,12 +15,14 @@ from ddmd_demonstrator.inference.object_detection import (
     _run_inference_single_augmentation,
     _store_dataset_category_information,
     _store_general_dataset_information,
+    _store_image_augmentation_information,
     _store_model_category_information,
     _store_model_information,
 )
 from ddmd_demonstrator.persistance import (
     create_db_and_tables,
     get_augmentation,
+    get_augmentations,
     get_dataset_categories,
     get_datasets,
     get_model_categories,
@@ -281,3 +283,53 @@ def test_add_model_info_idempotency(mem_engine: Engine):
         db_model_second = _store_model_information(session, model.get_modelinfo())
         assert get_models(session) == [db_model]
         assert db_model == db_model_second
+
+
+def test_add_augmentation(mem_engine: Engine):
+    class TestAugmentationWithoutParam(IdentityAugmentation):
+        _name = "YetAnotherIdentityAugmentation"
+
+    class TestAugmentationWithParam(IdentityAugmentation):
+        _name = "IdentityWithParam"
+        _parameterized = True
+
+    with Session(mem_engine) as session:
+        augmentation_without_param = TestAugmentationWithoutParam(None)
+        augmentation_with_param = TestAugmentationWithParam(3.14)
+        assert not get_augmentations(session), "new database must be empty"
+
+        db_aug = _store_image_augmentation_information(
+            session, augmentation_without_param
+        )
+        assert db_aug.id is not None
+        assert db_aug.name == TestAugmentationWithoutParam._name
+        assert db_aug.strength is None
+
+        assert get_augmentations(session) == [db_aug]
+
+        db_aug_with = _store_image_augmentation_information(
+            session, augmentation_with_param
+        )
+        assert db_aug_with.id is not None
+        assert db_aug_with.name == TestAugmentationWithParam._name
+        assert db_aug_with.strength == 3.14
+
+        assert len(get_augmentations(session)) == 2
+
+
+def test_add_augmentation_idempotency(mem_engine: Engine):
+    class TestAugmentationWithoutParam(IdentityAugmentation):
+        _name = "YetAnotherIdentityAugmentation"
+
+    with Session(mem_engine) as session:
+        augmentation_without_param = TestAugmentationWithoutParam(None)
+        assert not get_augmentations(session), "new database must be empty"
+
+        db_aug = _store_image_augmentation_information(
+            session, augmentation_without_param
+        )
+        assert get_augmentations(session) == [db_aug]
+        db_aug = _store_image_augmentation_information(
+            session, augmentation_without_param
+        )
+        assert get_augmentations(session) == [db_aug]
