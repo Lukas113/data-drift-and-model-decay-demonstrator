@@ -8,26 +8,34 @@ stages:
 - lint
 - test
 - docs
-- build
+- docker-build
 
 format:
-    stage: lint
-    script:
+  stage: lint
+  script:
     - uv run ruff format --check src
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "web"
 ruff:
-    stage: lint
-    script:
+  stage: lint
+  script:
     - uv run ruff check .
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 mypy:
   stage: lint
   script:
     - uv run mypy --install-types --non-interactive src
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 unittest:
-    stage: test
-    script:
+  stage: test
+  script:
     - uv run pytest --verbose
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "web"
 
 .pages: &pages-base
   stage: docs
@@ -56,7 +64,7 @@ test-pages:
   <<: *pages-base
 
   rules:
-  - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
 
 pages:
   <<: *pages-base
@@ -65,20 +73,27 @@ pages:
       - public
 
   rules:
-  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "web"
 
 docker-build:
-  stage: build
-  image: python:3.13-slim
+  stage: docker-build
+  image:
+    name: docker:29.0-cli
   services:
-    - docker:28.5-dind
+    - name: docker:29.0-dind
+      command: ["--tls=false"]
   variables:  # see `test/endpoints/ci-script.sh`
-    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_TLS_VERIFY: 0
   before_script:
-    - apt-get update && apt-get install -y docker-cli
-    - pip install --no-cache-dir pillow
+    - apk update && apk upgrade && apk add --no-cache python3 py3-pip
+    - PIP_BREAK_SYSTEM_PACKAGES=1 pip install --no-cache-dir pillow
   script:
-    - bash test/endpoints/ci-script.sh
+    - |
+      docker info
+      sh test/endpoints/ci-script.sh
   rules:
-    - if: $BUILD_DOCKER == "true"
-      when: manual
+    - if: $CI_PIPELINE_SOURCE == "web" && $DOCKER_BUILD == "true"
+      when: always
+    - when: never
