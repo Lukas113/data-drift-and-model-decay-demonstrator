@@ -1,6 +1,7 @@
 """Datasets for evaluation tasks."""
 
 import json
+import tomllib
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
@@ -14,7 +15,8 @@ from ddmd_demonstrator.tasks import (
     ObjectDetectionResult,
 )
 
-ImageID = NewType("ImageID", str)
+ObjectID = NewType("ObjectID", str)
+ImageID = NewType("ImageID", ObjectID)
 CategoryID = NewType("CategoryID", str)
 
 
@@ -35,6 +37,50 @@ class DemonstratorDataset[T_in, T_out](ABC):
 
     @abstractmethod
     def __getitem__(self, index: int) -> tuple[T_in, T_out]: ...
+
+    @classmethod
+    def get_subsets(cls, conf: Path | str | None = None) -> dict[str, list[ObjectID]]:
+        """Subset definition, where `{<subset-id>:[<did1>, <did2>, ...], ...}`.
+
+        Args:
+            conf: yaml or toml file with subset definition.
+
+        Raises:
+            RuntimeError: If `conf` toml has no [[subsets]] section.
+
+        Returns:
+            subsets.
+        """
+        if conf is None:
+            return {}
+        with open(conf, "rb") as f:
+            subsets = tomllib.load(f)
+        if "subsets" not in subsets:
+            err_msg = f"Expects {conf} to have [subsets] section!"
+            raise RuntimeError(err_msg)
+        assert len(subsets["subsets"]) > 0
+        return subsets["subsets"]
+
+    @classmethod
+    def dump_subsets(
+        cls,
+        conf: Path | str,
+        subsets: dict[str, list[ObjectID]],
+    ) -> None:
+        """Dumps `subsets` into `conf` toml.
+
+        Args:
+            conf: toml filepath.
+            subsets: subsets `{<subset-id>:[<did1>, <did2>, ...], ...}`.
+        """
+        assert str(conf).endswith(".toml")
+        with open(conf, "w", encoding="utf-8") as f:
+            f.write("[subsets]\n")
+            for key, values in subsets.items():
+                f.write(f"{key} = [\n")
+                for v in values:
+                    f.write(f'    "{v}",\n')
+                f.write("]\n")
 
     @abstractmethod
     def __len__(self) -> int: ...
@@ -66,6 +112,7 @@ def batch[T_in, T_out](
     dataset: DemonstratorDataset[T_in, T_out],
     batchsize: int,
     input_filter: Callable[[T_in], bool],
+    *,
     drop_last: bool = False,
 ) -> Iterable[tuple[Sequence[T_in], Sequence[T_out]]]:
     """Create batches of size n from an iterable of 2-tuples.
@@ -127,7 +174,9 @@ class Coco128Dataset(ObjectDetectionDataset):
 
         Args:
             root_path: path to dataset root
-            annotations_path: path to annotations json file
+            annotations_path: path to annotations json file.
+                json spec see `https://labelformat.com/formats/object-detection/coco/`
+                download see `https://github.com/developer0hye/COCO128/tree/main/annotations`
         """
         super().__init__()
 
@@ -141,7 +190,7 @@ class Coco128Dataset(ObjectDetectionDataset):
             for cat in annotations["categories"]
         }
         self.images: list[tuple[ImageID, Path]] = [
-            (ImageID(str(img["id"])), root_path / img["file_name"])
+            (ImageID(ObjectID(str(img["id"]))), root_path / img["file_name"])
             for img in sorted(annotations["images"], key=lambda ann: ann["id"])
         ]
 
@@ -155,7 +204,7 @@ class Coco128Dataset(ObjectDetectionDataset):
                 label=self._categories[CategoryID(str(ann["category_id"]))],
                 bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2] - bb[0], h=bb[3] - bb[1]),
             )
-            self.results[ImageID(str(ann["image_id"]))].append(res)
+            self.results[ImageID(ObjectID(str(ann["image_id"])))].append(res)
 
     @property
     @override
