@@ -65,3 +65,18 @@ pages:
 
   rules:
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+docker-build:
+  stage: build
+  image: python:3.13-slim
+  services:
+    - docker:28.5-dind
+  variables:  # see `test/endpoints/ci-script.sh`
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - apt-get update && apt-get install -y docker-cli
+    - pip install --no-cache-dir pillow
+  script:
+    - bash test/endpoints/ci-script.sh
+  rules:
+    - when: manual
