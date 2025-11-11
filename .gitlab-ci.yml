@@ -79,7 +79,5 @@ docker-build:
     - pip install --no-cache-dir pillow
   script:
     - bash test/endpoints/ci-script.sh
-  rules:  # manually triggered job
-    - if: $DOCKER_BUILD == "true"
-      when: always
-    - when: never
+  rules:
+    - when: manual

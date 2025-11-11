@@ -12,7 +12,6 @@ INFERENCE_IMAGE_SIZE="${INFERENCE_IMAGE_SIZE:-'(640,480)'}"  # W,H
 
 # build-img
 IMAGE="${CI_REGISTRY_IMAGE}/${IMAGE_REF}"
-echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 echo "Building ${IMAGE} from ${DOCKERFILE} ..."
 docker build -f "$DOCKERFILE" -t "$IMAGE" .
 
@@ -25,5 +24,4 @@ fi
 
 # push img
 echo "Pushing ${IMAGE}"
-echo "$CI_JOB_TOKEN" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 docker push "$IMAGE"
