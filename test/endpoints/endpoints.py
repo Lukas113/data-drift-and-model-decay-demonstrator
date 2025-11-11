@@ -105,7 +105,8 @@ if __name__ == "__main__":
     server = "http://localhost:5000"
     model_url = os.environ["MODEL_URL"]
     server = f"{server}{model_url}"
-    wait_for_server(server)
+    info_endpoint = f"{server}/info"
+    wait_for_server(info_endpoint)
     results: list[bool] = []
     results.append(check_endpoint(server, "info"))
     results.append(check_endpoint(server, "categories"))
