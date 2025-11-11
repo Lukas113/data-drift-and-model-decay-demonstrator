@@ -8,7 +8,7 @@ stages:
 - lint
 - test
 - docs
-- build
+- docker-build
 
 format:
     stage: lint
@@ -68,7 +68,7 @@ pages:
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 docker-build:
-  stage: build
+  stage: docker-build
   image: python:3.13-slim
   services:
     - docker:28.5-dind
@@ -79,6 +79,7 @@ docker-build:
     - pip install --no-cache-dir pillow
   script:
     - bash test/endpoints/ci-script.sh
-  rules:
-    - if: $BUILD_DOCKER == "true"
-      when: manual
+  rules:  # manually triggered job
+    - if: $DOCKER_BUILD == "true"
+      when: always
+    - when: never
