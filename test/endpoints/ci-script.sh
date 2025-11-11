@@ -12,6 +12,7 @@ INFERENCE_IMAGE_SIZE="${INFERENCE_IMAGE_SIZE:-'(640,480)'}"  # W,H
 
 # build-img
 IMAGE="${CI_REGISTRY_IMAGE}/${IMAGE_REF}"
+export DOCKER_TLS_VERIFY=0 DOCKER_HOST="tcp://docker:2375"
 echo "Building ${IMAGE} from ${DOCKERFILE} ..."
 docker build -f "$DOCKERFILE" -t "$IMAGE" .
 
