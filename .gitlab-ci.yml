@@ -84,9 +84,9 @@ docker-build:
     DOCKER_TLS_CERTDIR: "/certs"
   before_script:
     - apk update && apk upgrade && apk add --no-cache python3 py3-pip
-    - pip install --break-system-packages --no-cache-dir pillow
+    - pip install --no-cache-dir pillow --break-system-packages
   script:
-    - bash test/endpoints/ci-script.sh
+    - sh test/endpoints/ci-script.sh
   rules:
     - if: $CI_PIPELINE_SOURCE == "web" && $DOCKER_BUILD == "true"
       when: always

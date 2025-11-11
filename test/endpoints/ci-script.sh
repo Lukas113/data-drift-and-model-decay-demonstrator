@@ -1,6 +1,4 @@
-#!/usr/bin/env bash
-# check input
-set -euo pipefail  # exit on error, undefined var, or pipe failure
+#!/usr/bin/sh
 
 # Required environment variables
 : "${DOCKERFILE:?Missing required variable: DOCKERFILE}"
