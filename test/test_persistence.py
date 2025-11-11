@@ -8,6 +8,7 @@ from ddmd_demonstrator.persistance import (
     ImageAugmentation,
     Model,
     ObjectDetectionEvalResult,
+    ObjectDetectionRun,
     create_db_and_tables,
     get_datasets,
 )
@@ -138,12 +139,20 @@ def test_commit_result(inmemory_engine: Engine):
         assert cat.id is not None
         assert aug.id is not None
 
+        db_run = ObjectDetectionRun(
+            model_id=model.id, dataset_id=ds.id, augmentation_id=aug.id
+        )
+
+        sess.add(db_run)
+        sess.commit()
+        sess.refresh(db_run)
+
+        assert db_run.id is not None
+
         res = ObjectDetectionEvalResult(
             image_id="some_random_image",
-            model_id=model.id,
-            dataset_id=ds.id,
+            run_id=db_run.id,
             label=cat.id,
-            augmentation_id=aug.id,
             index=1,
             bbox_x=1,
             bbox_y=2,

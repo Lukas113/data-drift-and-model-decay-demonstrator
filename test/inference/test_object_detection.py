@@ -18,6 +18,7 @@ from ddmd_demonstrator.inference.object_detection import (
     _store_image_augmentation_information,
     _store_model_category_information,
     _store_model_information,
+    _store_run_information,
 )
 from ddmd_demonstrator.persistance import (
     create_db_and_tables,
@@ -131,13 +132,15 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
         db_augmentation = get_augmentation(
             session, name=augmentation.get_name(), parameter=None
         )
-
-        first_qr = query_detection_result(
-            session=session,
+        assert db_augmentation is not None
+        db_run = _store_run_information(
+            session,
             model=db_model,
-            augmentation=db_augmentation,
             dataset=db_dataset,
+            augmentation=db_augmentation,
         )
+
+        first_qr = query_detection_result(session=session, run=db_run)
 
         assert len(first_qr) == len(coco128)
 
@@ -148,12 +151,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
             model=cast("ObjectDetectionModel", model),
             augmentation=augmentation,
         )
-        second_qr = query_detection_result(
-            session=session,
-            dataset=db_dataset,
-            model=db_model,
-            augmentation=db_augmentation,
-        )
+        second_qr = query_detection_result(session=session, run=db_run)
 
         assert len(first_qr) == len(second_qr)
 

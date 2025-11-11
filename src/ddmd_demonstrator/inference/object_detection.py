@@ -27,12 +27,14 @@ from ddmd_demonstrator.persistance import (
     ModelCategory as DBModelCategory,
     ObjectDetectionEvalResult as DBDetectionResult,
     ObjectDetectionGroundTruth as DBDetectionGroundTruth,
+    ObjectDetectionRun as DBRun,
     create_db_and_tables,
     get_augmentation,
     get_dataset_categories,
     get_datasets,
     get_model_categories,
     get_models,
+    get_object_detection_run,
     query_detection_ground_truth,
     query_detection_result,
 )
@@ -133,31 +135,54 @@ def _store_model_category_information(
     return {cat.code: cat for cat in get_model_categories(session, model=db_model)}
 
 
+def _store_run_information(
+    session: Session,
+    model: DBModel,
+    dataset: DBDataset,
+    augmentation: DBImageAugmentation,
+) -> DBRun:
+    assert model.id is not None
+    assert dataset.id is not None
+    assert augmentation.id is not None
+    if (
+        existing_run := get_object_detection_run(
+            session, model=model, dataset=dataset, augmentation=augmentation
+        )
+    ) is not None:
+        return existing_run
+
+    else:
+        run = DBRun(
+            model_id=model.id, dataset_id=dataset.id, augmentation_id=augmentation.id
+        )
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+
+        return run
+
+
 def _store_object_detection_results(
     session: Session,
     results: Sequence[ObjectDetectionResult],
     *,
     image_id: str,
-    model: DBModel,
-    dataset: DBDataset,
-    augmentation: DBImageAugmentation,
+    run: DBRun,
     db_categories: dict[int, DBModelCategory],
 ) -> None:
-    assert dataset.id is not None
-    assert model.id is not None
-    assert augmentation.id is not None
+    assert run.id is not None
 
     if results:
         for i, res in enumerate(results):
             cat_id = db_categories[res.label.code].id
             assert cat_id is not None
+            assert isinstance(res.confidence, float)
             db_res = DBDetectionResult(
                 image_id=image_id,
-                model_id=model.id,
-                dataset_id=dataset.id,
-                augmentation_id=augmentation.id,
+                run_id=run.id,
                 index=i,
                 label=cat_id,
+                confidence=res.confidence,
                 bbox_x=res.bbox.x,
                 bbox_y=res.bbox.y,
                 bbox_w=res.bbox.w,
@@ -170,11 +195,10 @@ def _store_object_detection_results(
         # no bounding boxes
         db_res = DBDetectionResult(
             image_id=image_id,
-            model_id=model.id,
-            dataset_id=dataset.id,
-            augmentation_id=augmentation.id,
+            run_id=run.id,
             index=None,
             label=None,
+            confidence=None,
             bbox_x=None,
             bbox_y=None,
             bbox_h=None,
@@ -241,6 +265,8 @@ def _run_inference_single_augmentation(
     db_dataset_categories = _store_dataset_category_information(session, dataset, db_ds)
     db_model_categories = _store_model_category_information(session, model, db_model)
 
+    db_run = _store_run_information(session, db_model, db_ds, db_augment)
+
     assert db_ds.id is not None
     assert db_model.id is not None
 
@@ -248,9 +274,7 @@ def _run_inference_single_augmentation(
         res.image_id
         for res in query_detection_result(
             session,
-            model=db_model,
-            dataset=db_ds,
-            augmentation=db_augment,
+            run=db_run,
         )
     }
 
@@ -287,9 +311,7 @@ def _run_inference_single_augmentation(
                 session,
                 predictions,
                 image_id=image.id,
-                model=db_model,
-                dataset=db_ds,
-                augmentation=db_augment,
+                run=db_run,
                 db_categories=db_model_categories,
             )
 
@@ -378,13 +400,15 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 session, name=augmentation.get_name(), parameter=augmentation.parameter
             )
             assert db_augmentation is not None
-
-            results = query_detection_result(
+            db_run = get_object_detection_run(
                 session,
                 model=db_model,
-                dataset=db_dataset,
                 augmentation=db_augmentation,
+                dataset=db_dataset,
             )
+            assert db_run is not None
+
+            results = query_detection_result(session, run=db_run)
 
             print(f"{len(results)=}")
 
