@@ -77,13 +77,13 @@ pages:
 
 docker-build:
   stage: docker-build
-  image: python:3.13-slim
+  image: docker:28.5-cli
   services:
     - docker:28.5-dind
   variables:  # see `test/endpoints/ci-script.sh`
     DOCKER_TLS_CERTDIR: "/certs"
   before_script:
-    - apt-get update && apt-get install -y docker-cli
+    - apk update && apk upgrade && apk add --no-cache python3 py3-pip
     - pip install --no-cache-dir pillow
   script:
     - bash test/endpoints/ci-script.sh
