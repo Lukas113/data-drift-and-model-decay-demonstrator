@@ -87,7 +87,7 @@ docker-build:
     DOCKER_TLS_CERTDIR: ""
   before_script:
     - apk update && apk upgrade && apk add --no-cache python3 py3-pip
-    - pip install --no-cache-dir pillow --break-system-packages
+    - PIP_BREAK_SYSTEM_PACKAGES=1 pip install --no-cache-dir pillow
   script:
     - sh test/endpoints/ci-script.sh
   rules:
