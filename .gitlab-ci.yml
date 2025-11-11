@@ -80,4 +80,6 @@ docker-build:
   script:
     - bash test/endpoints/ci-script.sh
   rules:
-    - when: manual
+    - if: '$CI_PIPELINE_SOURCE == "web" && $DOCKER_BUILD == "true"'
+      when: always
+    - when: never
