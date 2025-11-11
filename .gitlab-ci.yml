@@ -81,10 +81,11 @@ docker-build:
     name: docker:29.0-cli
   services:
     - name: docker:29.0-dind
-      command: ["--tls=false", "--host=tcp://0.0.0.0:2375"]
+      command: ["--tls=false"]
   variables:  # see `test/endpoints/ci-script.sh`
     DOCKER_HOST: "tcp://docker:2375"
     DOCKER_TLS_CERTDIR: ""
+    DOCKER_TLS_VERIFY: 0
   before_script:
     - apk update && apk upgrade && apk add --no-cache python3 py3-pip
     - PIP_BREAK_SYSTEM_PACKAGES=1 pip install --no-cache-dir pillow
