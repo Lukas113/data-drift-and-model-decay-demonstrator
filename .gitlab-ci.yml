@@ -77,11 +77,13 @@ pages:
 
 docker-build:
   stage: docker-build
-  image: docker:28.5-cli
+  image:
+    name: docker:stable
   services:
-    - docker:28.5-dind
+    - name: docker:dind
+      command: ["--tls=false"]
   variables:  # see `test/endpoints/ci-script.sh`
-    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_HOST: "tcp://docker:2375/"
     DOCKER_TLS_CERTDIR: ""
   before_script:
     - apk update && apk upgrade && apk add --no-cache python3 py3-pip
