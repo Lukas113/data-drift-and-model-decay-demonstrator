@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from flask import Flask, request
 from PIL import Image
 from pydantic import BaseModel
-from ultralytics import YOLO
+from ultralytics.models.yolo import YOLO
 
 if TYPE_CHECKING:
     from PIL.Image import Image as PILImage

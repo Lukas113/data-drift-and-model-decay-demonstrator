@@ -20,7 +20,7 @@ def info():
 
 
 @app.route("/categories")
-def categories() -> Any:
+def categories() -> list[dict[str, Any]]:
     results: Results = model([Image.new(size=(100, 100), mode="RGB")])
     return [
         {
