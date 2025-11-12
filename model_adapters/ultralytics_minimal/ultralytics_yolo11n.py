@@ -7,6 +7,7 @@ from typing import Any
 from flask import Flask, request
 from PIL import Image
 from PIL.Image import Image as PILImage
+from torch import Tensor
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
 
@@ -79,3 +80,15 @@ def convert_result(result: Results) -> list[dict[str, Any]]:
             result.boxes.conf, result.boxes.cls, result.boxes.xywh, strict=True
         )
     ]
+
+
+def convert_bbox_center(xywh: Tensor) -> dict[str, Any]:
+    """Convert bounding box from center, width and height to top, left, width, height.
+    Args:
+        xywh: bounding box coordinates in the form center_x, center_y, width, height
+
+    Returns:
+        converted bounding box
+    """
+    cx, cy, w, h = map(float, xywh)
+    return {"x": cx - w / 2, "y": cy - h / 2, "w": w, "h": h}
