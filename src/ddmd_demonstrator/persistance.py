@@ -141,7 +141,7 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     image_id: str
     run_id: int = Field(index=True, foreign_key="objectdetectionrun.id")
 
-    label: int | None = Field(foreign_key="modelcategory.id")
+    category_id: int | None = Field(foreign_key="modelcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
     category: ModelCategory | None = Relationship(back_populates="results")
 
@@ -184,9 +184,9 @@ class ObjectDetectionGroundTruth(SQLModel, table=True):
     image_id: str
     dataset_id: int = Field(foreign_key="dataset.id")
     """identifier of an augmentation, `None` for ground truth"""
-    label: int | None = Field(foreign_key="datasetcategory.id")
-    """category label, can be `None` for images with no bounding boxes"""
 
+    category_id: int | None = Field(foreign_key="datasetcategory.id")
+    """category label, can be `None` for images with no bounding boxes"""
     category: DatasetCategory | None = Relationship(back_populates="ground_truths")
 
     index: int | None
@@ -237,8 +237,7 @@ def _draw_detection(
         a new image (or the same image if the detection is empty)
     """
     if (
-        d.label is None
-        or d.bbox_x is None
+        d.bbox_x is None
         or d.bbox_y is None
         or d.bbox_w is None
         or d.bbox_h is None
