@@ -4,10 +4,13 @@ from datetime import datetime
 from io import BytesIO
 
 from more_itertools import first, one
-from PIL import Image
+from PIL import Image, ImageDraw
 from PIL.Image import Image as PILImage
+from PIL.ImageFont import ImageFont as PILImageFont
 from sqlalchemy import Engine
 from sqlmodel import Column, Field, LargeBinary, Relationship, Session, SQLModel, select
+
+from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 
 
 class DatasetCategory(SQLModel, table=True):
@@ -47,6 +50,26 @@ class Model(SQLModel, table=True):
     categories: list[ModelCategory] = Relationship(back_populates="model")
 
 
+class SampleImage(SQLModel, table=True):
+    """Class to store sample images of datasets to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    dataset_id: int = Field(foreign_key="dataset.id")
+    image_id: str
+    content: bytes = Field(sa_column=Column(LargeBinary))
+
+    dataset: "Dataset" = Relationship(back_populates="sample_images")
+
+    def decode(self) -> PILImage:
+        """Decode content as PIL image.
+
+        Returns:
+            decoded image
+        """
+        with BytesIO(self.content) as buffer:
+            return Image.open(buffer).copy()
+
+
 class ImageAugmentation(SQLModel, table=True):
     """Class to store augmentation information to DB."""
 
@@ -55,6 +78,24 @@ class ImageAugmentation(SQLModel, table=True):
     strength: float | None = None
 
     runs: list["ObjectDetectionRun"] = Relationship(back_populates="augmentation")
+
+    def apply(self, image: SampleImage | PILImage) -> PILImage:
+        """Apply the augmentation on an image.
+
+        This method is intended for sample images only. It is not optimized for
+        performance.
+
+        Args:
+            image: the sample image to apply the augmentation to
+
+        Returns:
+            image with the augmentation applied
+        """
+        if isinstance(image, SampleImage):
+            image = image.decode()
+
+        impl = image_augmentations[self.name](self.strength)
+        return impl.apply(image)
 
 
 class Dataset(SQLModel, table=True):
@@ -70,26 +111,6 @@ class Dataset(SQLModel, table=True):
     )
     categories: list[DatasetCategory] = Relationship(back_populates="dataset")
     sample_images: list["SampleImage"] = Relationship(back_populates="dataset")
-
-
-class SampleImage(SQLModel, table=True):
-    """Class to store sample images of datasets to DB."""
-
-    id: int | None = Field(default=None, primary_key=True)
-    dataset_id: int = Field(foreign_key="dataset.id")
-    image_id: str
-    content: bytes = Field(sa_column=Column(LargeBinary))
-
-    dataset: Dataset = Relationship(back_populates="sample_images")
-
-    def decode(self) -> PILImage:
-        """Decode content as PIL image.
-
-        Returns:
-            decoded image
-        """
-        with BytesIO(self.content) as buffer:
-            return Image.open(buffer).copy()
 
 
 class ObjectDetectionRun(SQLModel, table=True):
@@ -137,6 +158,24 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
 
     run: ObjectDetectionRun = Relationship(back_populates="results")
 
+    def draw(
+        self,
+        image: PILImage,
+        color: str | tuple[int, int, int],
+        font: PILImageFont | None = None,
+    ) -> PILImage:
+        """Draw the result on an image.
+
+        Args:
+            image: image to draw the result on
+            color: color to draw the result
+            font: font for text
+
+        Returns:
+            a new image (or the same image if the result is not a detection)
+        """
+        return _draw_detection(self, image, color, font)
+
 
 class ObjectDetectionGroundTruth(SQLModel, table=True):
     """Class to store object detection ground truths in DB."""
@@ -159,6 +198,77 @@ class ObjectDetectionGroundTruth(SQLModel, table=True):
     bbox_h: float | None
 
     dataset: Dataset = Relationship(back_populates="ground_truths")
+
+    def draw(
+        self,
+        image: PILImage,
+        color: str | tuple[int, int, int],
+        font: PILImageFont | None = None,
+    ) -> PILImage:
+        """Draw the ground truth on an image.
+
+        Args:
+            image: image to draw the ground truth on
+            color: color to draw the ground truth
+            font: font for text
+
+        Returns:
+            a new image (or the same image if the ground truth is not a detection)
+        """
+        return _draw_detection(self, image, color, font)
+
+
+def _draw_detection(
+    d: ObjectDetectionGroundTruth | ObjectDetectionEvalResult,
+    /,
+    image: PILImage,
+    color: str | tuple[int, int, int],
+    font: PILImageFont | None = None,
+) -> PILImage:
+    """Draw the detection on an image.
+
+    Args:
+        d: detection to draw
+        image: image to draw the detection on
+        color: color to draw the detection
+        font: font for text
+
+    Returns:
+        a new image (or the same image if the detection is empty)
+    """
+    if (
+        d.label is None
+        or d.bbox_x is None
+        or d.bbox_y is None
+        or d.bbox_w is None
+        or d.bbox_h is None
+        or d.category is None
+    ):
+        return image
+
+    result = image.copy()
+    draw = ImageDraw.Draw(result)
+    draw.rectangle(
+        xy=(
+            d.bbox_x,
+            d.bbox_y,
+            d.bbox_x + d.bbox_w,
+            d.bbox_y + d.bbox_h,
+        ),
+        width=3,
+        outline=color,
+    )
+    cat_name = d.category.name
+    draw.text(
+        xy=(d.bbox_x, d.bbox_y),
+        text=f"{cat_name} ({d.confidence:.2f})"
+        if isinstance(d, ObjectDetectionEvalResult)
+        else cat_name,
+        fill=color,
+        font=font,
+    )
+
+    return result
 
 
 def create_db_and_tables(engine: Engine) -> None:

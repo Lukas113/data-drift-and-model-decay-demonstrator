@@ -1,13 +1,11 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import cast
 
-import pytest
 from more_itertools import one
 from PIL.Image import Image as PILImage
 from sqlalchemy import Engine
-from sqlmodel import Session, create_engine
+from sqlmodel import Session
 
 from ddmd_demonstrator.augmentations.image import (
     IdentityAugmentation,
@@ -24,7 +22,6 @@ from ddmd_demonstrator.inference.object_detection import (
     _store_sample_images,
 )
 from ddmd_demonstrator.persistance import (
-    create_db_and_tables,
     get_augmentation,
     get_augmentations,
     get_dataset_categories,
@@ -43,21 +40,6 @@ from ddmd_demonstrator.tasks import (
     ObjectDetectionModel,
     ObjectDetectionResult,
 )
-
-
-@pytest.fixture
-def mem_engine() -> Engine:
-    engine = create_engine("sqlite:///:memory:")
-    create_db_and_tables(engine)
-    return engine
-
-
-@pytest.fixture
-def coco128() -> Coco128Dataset:
-    return Coco128Dataset(
-        root_path=Path("test/data/COCO128val/"),
-        annotations_path=Path("test/data/COCO128val/instances_val2017.json"),
-    )
 
 
 @dataclass
