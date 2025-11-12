@@ -16,6 +16,9 @@ class DatasetCategory(SQLModel, table=True):
     code: int
 
     dataset: "Dataset" = Relationship(back_populates="categories")
+    ground_truths: list["ObjectDetectionGroundTruth"] = Relationship(
+        back_populates="category"
+    )
 
 
 class ModelCategory(SQLModel, table=True):
@@ -27,6 +30,7 @@ class ModelCategory(SQLModel, table=True):
     code: int
 
     model: "Model" = Relationship(back_populates="categories")
+    results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="category")
 
 
 class Model(SQLModel, table=True):
@@ -91,8 +95,11 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     timestamp: datetime = Field(default_factory=datetime.now)
     image_id: str
     run_id: int = Field(index=True, foreign_key="objectdetectionrun.id")
+
     label: int | None = Field(foreign_key="modelcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
+    category: ModelCategory | None = Relationship(back_populates="results")
+
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
 
@@ -114,6 +121,9 @@ class ObjectDetectionGroundTruth(SQLModel, table=True):
     """identifier of an augmentation, `None` for ground truth"""
     label: int | None = Field(foreign_key="datasetcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
+
+    category: DatasetCategory | None = Relationship(back_populates="ground_truths")
+
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
 

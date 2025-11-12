@@ -9,10 +9,10 @@ import httpx
 from httpx import Headers
 from PIL import Image
 from PIL.Image import Image as PILImage
-from pydantic import BaseModel, PlainSerializer, TypeAdapter
+from pydantic import AfterValidator, BaseModel, PlainSerializer, TypeAdapter
 from pydantic.json import pydantic_encoder
 
-from ddmd_demonstrator.utils import encode_base64
+from ddmd_demonstrator.utils import encode_base64, validate_non_negative
 
 
 class ModelInfo(BaseModel):
@@ -44,23 +44,25 @@ class EvaluationImage(BaseModel):
 class Category(BaseModel):
     """Category for classification tasks."""
 
-    code: int
+    code: Annotated[int, AfterValidator(validate_non_negative)]
     description: str
 
 
 class BoundingBox(BaseModel):
     """Axis aligned bounding box."""
 
-    x: float
-    y: float
-    w: float
-    h: float
+    x: Annotated[float, AfterValidator(validate_non_negative)]
+    y: Annotated[float, AfterValidator(validate_non_negative)]
+    w: Annotated[float, AfterValidator(validate_non_negative)]
+    h: Annotated[float, AfterValidator(validate_non_negative)]
 
 
 class ObjectDetectionResult(BaseModel):
     """Result for object detection tasks."""
 
-    confidence: float | Literal["groundtruth"]
+    confidence: (
+        Annotated[float, AfterValidator(validate_non_negative)] | Literal["groundtruth"]
+    )
     label: Category
     bbox: BoundingBox
 

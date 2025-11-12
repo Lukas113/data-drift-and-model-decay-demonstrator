@@ -202,7 +202,7 @@ class Coco128Dataset(ObjectDetectionDataset):
             res = ObjectDetectionResult(
                 confidence="groundtruth",
                 label=self._categories[CategoryID(str(ann["category_id"]))],
-                bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2] - bb[0], h=bb[3] - bb[1]),
+                bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2], h=bb[3]),
             )
             self.results[ImageID(ObjectID(str(ann["image_id"])))].append(res)
 

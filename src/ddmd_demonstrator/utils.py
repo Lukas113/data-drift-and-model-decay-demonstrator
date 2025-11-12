@@ -25,3 +25,23 @@ def decode_base64(data: str) -> bytes:
         data as bytes object
     """
     return b64decode(data.encode("ascii"))
+
+
+def validate_non_negative[T: (int, float)](value: T) -> T:
+    """Check if a value is not negative.
+
+    Args:
+        value: the value to check
+
+    Returns:
+        The checked value
+
+    Raises:
+        ValueError: if the check failed
+    """
+    if value >= 0:
+        return value
+
+    else:
+        msg = f"Value must be non-negative but was {value}"
+        raise ValueError(msg)
