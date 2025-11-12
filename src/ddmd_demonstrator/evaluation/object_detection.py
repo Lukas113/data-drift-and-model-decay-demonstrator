@@ -7,6 +7,7 @@ from ddmd_demonstrator.persistance import (
     ImageAugmentation as DBAugmentation,
     Model as DBModel,
     ObjectDetectionRun as DBRun,
+    get_augmentations,
     get_datasets,
     get_models,
     get_object_detection_runs,
@@ -49,6 +50,14 @@ class Evaluator:
             list of all datasets or datasets matching the name
         """
         return get_datasets(self.session, name)
+
+    def list_augmentations(self) -> list[DBAugmentation]:
+        """List all available augmentations.
+
+        Returns:
+            list of all augmentations
+        """
+        return get_augmentations(self.session)
 
     def list_runs(
         self,

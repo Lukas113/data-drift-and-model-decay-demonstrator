@@ -52,7 +52,9 @@ class BoundingBox(BaseModel):
     """Axis aligned bounding box."""
 
     x: Annotated[float, AfterValidator(validate_non_negative)]
+    """x coordinate (left) of top left corner"""
     y: Annotated[float, AfterValidator(validate_non_negative)]
+    """y coordinate (top) of top left corner"""
     w: Annotated[float, AfterValidator(validate_non_negative)]
     h: Annotated[float, AfterValidator(validate_non_negative)]
 
@@ -70,14 +72,16 @@ class ObjectDetectionResult(BaseModel):
 class ObjectDetectionModel:
     """REST client for model evaluation."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, batchsize: int = 1) -> None:
         """Create a new client.
 
         Args:
             url: base url of the model
+            batchsize: batch size for inference
         """
         super().__init__()
         self.url = url.rstrip("/")
+        self.batchsize = batchsize
 
     def get_modelinfo(self) -> ModelInfo:
         """Request model information.

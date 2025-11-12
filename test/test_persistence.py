@@ -153,6 +153,7 @@ def test_commit_result(inmemory_engine: Engine):
             image_id="some_random_image",
             run_id=db_run.id,
             label=cat.id,
+            confidence=0.7,
             index=1,
             bbox_x=1,
             bbox_y=2,

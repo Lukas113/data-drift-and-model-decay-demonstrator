@@ -1,10 +1,13 @@
 """Persistance functionality."""
 
 from datetime import datetime
+from io import BytesIO
 
 from more_itertools import first, one
+from PIL import Image
+from PIL.Image import Image as PILImage
 from sqlalchemy import Engine
-from sqlmodel import Field, Relationship, Session, SQLModel, select
+from sqlmodel import Column, Field, LargeBinary, Relationship, Session, SQLModel, select
 
 
 class DatasetCategory(SQLModel, table=True):
@@ -66,6 +69,27 @@ class Dataset(SQLModel, table=True):
         back_populates="dataset"
     )
     categories: list[DatasetCategory] = Relationship(back_populates="dataset")
+    sample_images: list["SampleImage"] = Relationship(back_populates="dataset")
+
+
+class SampleImage(SQLModel, table=True):
+    """Class to store sample images of datasets to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    dataset_id: int = Field(foreign_key="dataset.id")
+    image_id: str
+    content: bytes = Field(sa_column=Column(LargeBinary))
+
+    dataset: Dataset = Relationship(back_populates="sample_images")
+
+    def decode(self) -> PILImage:
+        """Decode content as PIL image.
+
+        Returns:
+            decoded image
+        """
+        with BytesIO(self.content) as buffer:
+            return Image.open(buffer).copy()
 
 
 class ObjectDetectionRun(SQLModel, table=True):
@@ -105,7 +129,9 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
 
     confidence: float | None
     bbox_x: float | None
+    """x coordinate (left) of top left corner"""
     bbox_y: float | None
+    """y coordinate (top) of top left corner"""
     bbox_w: float | None
     bbox_h: float | None
 
@@ -258,6 +284,28 @@ def get_augmentations(session: Session) -> list[ImageAugmentation]:
         all augmentations
     """
     stmt = select(ImageAugmentation)
+    result = session.exec(stmt)
+    return list(result)
+
+
+def get_sample_images(
+    session: Session,
+    dataset: Dataset | None = None,
+) -> list[SampleImage]:
+    """Get sample images from DB.
+
+    Args:
+        session: DB session
+        dataset: the dataset to select images from
+
+    Returns:
+        all sample images or all sample images of the given dataset
+    """
+    stmt = select(SampleImage)
+
+    if dataset is not None:
+        stmt = stmt.where(SampleImage.dataset_id == dataset.id)
+
     result = session.exec(stmt)
     return list(result)
 

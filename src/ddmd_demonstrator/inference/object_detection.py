@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from itertools import product
 from math import ceil
 
+import numpy as np
 from more_itertools import one
 from sqlmodel import Session, create_engine
 from tqdm import tqdm
@@ -28,6 +29,7 @@ from ddmd_demonstrator.persistance import (
     ObjectDetectionEvalResult as DBDetectionResult,
     ObjectDetectionGroundTruth as DBDetectionGroundTruth,
     ObjectDetectionRun as DBRun,
+    SampleImage,
     create_db_and_tables,
     get_augmentation,
     get_dataset_categories,
@@ -35,6 +37,7 @@ from ddmd_demonstrator.persistance import (
     get_model_categories,
     get_models,
     get_object_detection_run,
+    get_sample_images,
     query_detection_ground_truth,
     query_detection_result,
 )
@@ -61,6 +64,32 @@ def _store_general_dataset_information[T_in, T_out](
         session.refresh(db_ds)
 
     return db_ds
+
+
+def _store_sample_images(
+    session: Session,
+    dataset: ObjectDetectionDataset,
+    db_dataset: DBDataset,
+    sample_image_count: int = 10,
+) -> None:
+    assert db_dataset.id is not None
+
+    existing_sample_image_ids: set[str] = {
+        img.image_id for img in get_sample_images(session, db_dataset)
+    }
+
+    rng = np.random.default_rng(seed=0xC0FFEE)
+    indices = rng.integers(low=0, high=len(dataset), size=sample_image_count)
+
+    for idx in indices:
+        img, _ground_truth = dataset[idx]
+        if img.id not in existing_sample_image_ids:
+            db_img = SampleImage(
+                image_id=img.id, content=img.content, dataset_id=db_dataset.id
+            )
+            session.add(db_img)
+
+    session.commit()
 
 
 def _store_image_augmentation_information(
@@ -256,9 +285,11 @@ def _run_inference_single_augmentation(
     dataset: ObjectDetectionDataset,
     augmentation: ImageAugmentation,
     model: ObjectDetectionModel,
+    sample_image_count: int = 10,
 ) -> None:
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
+    _store_sample_images(session, dataset, db_ds, sample_image_count=sample_image_count)
     db_augment = _store_image_augmentation_information(session, augmentation)
 
     db_model = _store_model_information(session, model.get_modelinfo())
@@ -287,14 +318,13 @@ def _run_inference_single_augmentation(
     }
 
     # run batchwise inference
-    bs = 10
     for image_batch, model_targets in tqdm(
         batch(
             dataset,
-            batchsize=bs,
+            batchsize=model.batchsize,
             input_filter=lambda image: image.id not in inferred_image_ids,
         ),
-        total=ceil(len(dataset) / bs),
+        total=ceil(len(dataset) / model.batchsize),
         desc=f"model={db_model.shortname}, dataset={dataset.shortname}, augmentation={
             augmentation.get_name()
         }",
@@ -334,13 +364,13 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                       can not be found
     """
     # check models are available
-    for model_url in config.inference_config.model_urls:
+    for model_cfg in config.inference_config.model_configs:
         try:
-            ObjectDetectionModel(url=model_url).get_modelinfo()
+            ObjectDetectionModel(url=model_cfg.url).get_modelinfo()
         except Exception as ex:
             msg = " ".join(
                 [
-                    f"Error requesting model info from model at `{model_url}`.",
+                    f"Error requesting model info from model at `{model_cfg.url}`.",
                     "Make sure the model base url is correct and the server is running",
                 ]
             )
@@ -368,15 +398,17 @@ def run_inference(config: ObjectDetectionConfig) -> None:
             for cfg in config.inference_config.augmentation_configs
             for param in ([None] if cfg.parameter is None else cfg.parameter)
         ]
-        for model_url, dataset_name, (
+        for model_cfg, dataset_name, (
             augmentation_name,
             augmentation_parameter,
         ) in product(
-            config.inference_config.model_urls,
+            config.inference_config.model_configs,
             config.inference_config.datasets,
             aug_cfgs,
         ):
-            model = ObjectDetectionModel(url=model_url)
+            model = ObjectDetectionModel(
+                url=model_cfg.url, batchsize=model_cfg.batchsize
+            )
             dataset_init_args = config.dataset_configs[dataset_name]
             dataset = datasets[dataset_name](**dataset_init_args)
             assert isinstance(dataset, ObjectDetectionDataset), (
@@ -391,6 +423,7 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 dataset,
                 augmentation,
                 model,
+                sample_image_count=config.inference_config.sample_image_count,
             )
 
             # query db to check results
