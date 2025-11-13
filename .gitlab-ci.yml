@@ -2,6 +2,7 @@ default:
   image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
   before_script:
   - uv venv
+  - source .venv/bin/activate
   - uv sync --group dev
 
 stages:
