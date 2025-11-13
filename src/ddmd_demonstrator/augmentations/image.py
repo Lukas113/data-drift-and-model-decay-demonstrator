@@ -17,6 +17,7 @@ class ImageAugmentation(ABC):
 
     _name: str
     _parameterized: bool
+    _parameter_name: str
 
     def __init__(self, parameter: float | None = None) -> None:
         """Create a new augmentation instance.
@@ -41,6 +42,11 @@ class ImageAugmentation(ABC):
             raise ValueError(msg)
 
         self._parameter = parameter
+
+    @property
+    def parameter_name(self) -> str:
+        """Get the name of the parameter of the augmentation."""
+        return self._parameter_name
 
     @property
     def parameter(self) -> float | None:
@@ -98,9 +104,15 @@ class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
 
     @override
     def register(  # type: ignore[override]
-        self, identifier: str, *, parameterized: bool, **kwargs: Any
+        self,
+        identifier: str,
+        *,
+        parameterized: bool,
+        parameter_name: str = "strength",
+        **kwargs: Any,
     ) -> Callable[[type[ImageAugmentation]], type[ImageAugmentation]]:
         kwargs["parameterized"] = parameterized
+        kwargs["parameter_name"] = parameter_name
         return super().register(identifier, **kwargs)
 
     @override
@@ -112,6 +124,7 @@ class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
     ) -> type[ImageAugmentation]:
         to_be_registered._name = identifier
         to_be_registered._parameterized = _kwargs["parameterized"]
+        to_be_registered._parameter_name = _kwargs["parameter_name"]
         return to_be_registered
 
 
@@ -140,7 +153,9 @@ class IdentityAugmentation(ImageAugmentation):
         return image
 
 
-@augmentations.register("JPEG Compression", parameterized=True)
+@augmentations.register(
+    "JPEG Compression", parameterized=True, parameter_name="quality"
+)
 class JPEGAugmentation(ImageAugmentation):
     """JPEG compression augmentation."""
 

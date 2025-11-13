@@ -3,8 +3,7 @@ _default:
 
 
 lint:
-    uv run ruff check --fix
-    uv run mypy src
+    uv run ruff check --fix; uv run mypy src
 
 check: test lint
 

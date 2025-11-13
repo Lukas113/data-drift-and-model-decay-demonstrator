@@ -1,23 +1,19 @@
-import pytest
+import numpy as np
 from sqlalchemy import Engine
-from sqlmodel import Session, create_engine, select
+from sqlmodel import Session, select
 
+from ddmd_demonstrator.augmentations.image import JPEGAugmentation
+from ddmd_demonstrator.dataset import Coco128Dataset
 from ddmd_demonstrator.persistance import (
     Dataset,
     DatasetCategory,
     ImageAugmentation,
     Model,
     ObjectDetectionEvalResult,
-    create_db_and_tables,
+    ObjectDetectionRun,
+    SampleImage,
     get_datasets,
 )
-
-
-@pytest.fixture
-def inmemory_engine() -> Engine:
-    engine = create_engine("sqlite:///:memory:")
-    create_db_and_tables(engine)
-    return engine
 
 
 def commit_dataset(dataset: Dataset, session: Session) -> None:
@@ -29,8 +25,8 @@ def commit_dataset(dataset: Dataset, session: Session) -> None:
     session.refresh(dataset)
 
 
-def test_commit_dataset(inmemory_engine: Engine):
-    with Session(inmemory_engine) as sess:
+def test_commit_dataset(mem_engine: Engine):
+    with Session(mem_engine) as sess:
         longname = "foooooooooooo"
         ds = Dataset(shortname="foo", longname=longname)
         commit_dataset(ds, sess)
@@ -43,8 +39,8 @@ def test_commit_dataset(inmemory_engine: Engine):
         assert datasets[0].id is not None
 
 
-def test_select_all_datasets(inmemory_engine: Engine):
-    with Session(inmemory_engine) as sess:
+def test_select_all_datasets(mem_engine: Engine):
+    with Session(mem_engine) as sess:
         longname = "foooooooooooo"
         first = Dataset(shortname="foo", longname=longname)
         commit_dataset(first, sess)
@@ -62,8 +58,8 @@ def test_select_all_datasets(inmemory_engine: Engine):
         assert len(res) == 2
 
 
-def test_select_datasets_by_longname(inmemory_engine: Engine):
-    with Session(inmemory_engine) as sess:
+def test_select_datasets_by_longname(mem_engine: Engine):
+    with Session(mem_engine) as sess:
         fst_longname = "first_longname"
         first = Dataset(shortname="foo", longname=fst_longname)
         snd_longname = "second_longname"
@@ -88,8 +84,8 @@ def test_select_datasets_by_longname(inmemory_engine: Engine):
         assert len(res) == 0
 
 
-def test_select_dataset(inmemory_engine: Engine):
-    with Session(inmemory_engine) as sess:
+def test_select_dataset(mem_engine: Engine):
+    with Session(mem_engine) as sess:
         ds = [
             Dataset(shortname="foo", longname="foooooooooooo"),
             Dataset(shortname="bar", longname="barrrr"),
@@ -108,11 +104,13 @@ def test_select_dataset(inmemory_engine: Engine):
             assert sel.id is not None
 
 
-def test_commit_result(inmemory_engine: Engine):
-    with Session(inmemory_engine) as sess:
+def test_commit_result(mem_engine: Engine):
+    with Session(mem_engine) as sess:
         ds = Dataset(shortname="coco128", longname="Coco 128 longname")
         model = Model(shortname="yolo", longname="yolo v11 longname")
-        aug = ImageAugmentation(name="some augmentation", strength=12.0)
+        aug = ImageAugmentation(
+            name="some augmentation", parameter_name="some param", parameter=12.0
+        )
 
         sess.add(ds)
         sess.add(model)
@@ -138,12 +136,21 @@ def test_commit_result(inmemory_engine: Engine):
         assert cat.id is not None
         assert aug.id is not None
 
+        db_run = ObjectDetectionRun(
+            model_id=model.id, dataset_id=ds.id, augmentation_id=aug.id
+        )
+
+        sess.add(db_run)
+        sess.commit()
+        sess.refresh(db_run)
+
+        assert db_run.id is not None
+
         res = ObjectDetectionEvalResult(
             image_id="some_random_image",
-            model_id=model.id,
-            dataset_id=ds.id,
-            label=cat.id,
-            augmentation_id=aug.id,
+            run_id=db_run.id,
+            category_id=cat.id,
+            confidence=0.7,
             index=1,
             bbox_x=1,
             bbox_y=2,
@@ -156,3 +163,32 @@ def test_commit_result(inmemory_engine: Engine):
         sess.refresh(res)
 
         assert res.id is not None
+
+
+def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
+    eval_img, _ = coco128[0]
+    with Session(mem_engine) as sess:
+        augmentation = JPEGAugmentation(20)
+
+        db_aug = ImageAugmentation(
+            name=augmentation.get_name(),
+            parameter_name=augmentation._parameter_name,
+            parameter=augmentation.parameter,
+        )
+
+        sess.add(db_aug)
+        sess.commit()
+
+        pil_img = eval_img.decode()
+        assert np.array_equal(
+            np.array(db_aug.apply(pil_img)),
+            np.array(augmentation(eval_img).decode()),
+        )
+
+        sample_img = SampleImage(
+            image_id=eval_img.id, dataset_id=1, content=eval_img.content
+        )
+        assert np.array_equal(
+            np.array(db_aug.apply(sample_img)),
+            np.array(augmentation(eval_img).decode()),
+        )

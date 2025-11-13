@@ -6,15 +6,20 @@ readme = "Readme.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = [
+    "alembic>=1.17.1",
     "fastapi>=0.121.0",
     "httpx>=0.28.1",
     "more-itertools>=10.8.0",
     "numpy >= 2.2.0",
     "pillow>=12.0.0",
+    "pycocotools>=2.0.10",
     "pydantic>=2.12.3",
     "pyserde[toml]>=0.23.0",
     "sqlalchemy>=2.0.44",
     "sqlmodel>=0.0.27",
+    "torch>=2.9.1",
+    "torchmetrics>=1.0.3",
+    "torchvision>=0.24.1",
     "tqdm>=4.67.1",
 ]
 
@@ -39,6 +44,20 @@ dev = [
     # Git pre-commit hooks
     "pre-commit >= 3.3.0",
     "hypothesis[numpy]>=6.146.0",
+]
+jupyter = [
+    "ipywidgets>=8.1.8",
+    "jupyterlab>=4.4.10",
+    "matplotlib>=3.10.7",
+    "pandas>=2.3.3",
+]
+jupyter-optional = [
+    "jupyterlab-code-formatter>=3.0.2",
+    "jupyterlab-lsp>=5.2.0",
+    "jedi-language-server>=0.46.0",
+    "jupyter-collaboration>=4.1.1",
+    "isort>=7.0.0",
+    "black>=25.11.0",
 ]
 
 [build-system]
@@ -208,6 +227,9 @@ select = [
 # Ignore `D` rules everywhere except for the `src/` directory.
 "!src/**.py" = ["INP", "D"]
 
+# less strict rules for the alembic folder
+"alembic/**.py" = ["ERA", "F403", "F405", "W291"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
@@ -242,3 +264,17 @@ versionfile_build = "ddmd_demonstrator/_version.py"
 tag_prefix = "v"                                         # tags have to look like this: "v1.2.3"
 parentdir_prefix = "ddmd_demonstrator-"
 
+[tool.uv]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+torchmetrics = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

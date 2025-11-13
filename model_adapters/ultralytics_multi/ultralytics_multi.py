@@ -28,9 +28,9 @@ class BoundingBox(BaseModel):
 
     @staticmethod
     def from_xywh_tensor(xywh: Tensor) -> BoundingBox:
-        return BoundingBox(
-            **{ident: float(coord) for ident, coord in zip("xywh", xywh, strict=True)}
-        )
+        # convert coordinates from center to top left corner
+        cx, cy, w, h = xywh
+        return BoundingBox(x=cx - w / 2, y=cy - h / 2, w=w, h=h)
 
 
 class Category(BaseModel):
@@ -85,8 +85,8 @@ def run(model_name: str) -> list[list[dict[str, Any]]]:
     return [convert_result(res) for res in results]
 
 
-@app.route("/shutdown", methods=["GET", "POST"])
-def shutdown():
+@app.route("/<string:model_name>/shutdown", methods=["GET", "POST"])
+def shutdown(_model_name: str):
     if request.method == "GET":
         return "use post request to shutdown server instance"
 

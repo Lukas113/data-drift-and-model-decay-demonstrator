@@ -1,10 +1,16 @@
 """Persistance functionality."""
 
 from datetime import datetime
+from io import BytesIO
 
-from more_itertools import first
+from more_itertools import first, one
+from PIL import Image, ImageDraw
+from PIL.Image import Image as PILImage
+from PIL.ImageFont import ImageFont as PILImageFont
 from sqlalchemy import Engine
-from sqlmodel import Field, Session, SQLModel, select
+from sqlmodel import Column, Field, LargeBinary, Relationship, Session, SQLModel, select
+
+from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 
 
 class DatasetCategory(SQLModel, table=True):
@@ -15,6 +21,11 @@ class DatasetCategory(SQLModel, table=True):
     name: str
     code: int
 
+    dataset: "Dataset" = Relationship(back_populates="categories")
+    ground_truths: list["ObjectDetectionGroundTruth"] = Relationship(
+        back_populates="category"
+    )
+
 
 class ModelCategory(SQLModel, table=True):
     """Class to store category information of a classification model to DB."""
@@ -24,6 +35,9 @@ class ModelCategory(SQLModel, table=True):
     name: str
     code: int
 
+    model: "Model" = Relationship(back_populates="categories")
+    results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="category")
+
 
 class Model(SQLModel, table=True):
     """Class to store model information to DB."""
@@ -32,13 +46,57 @@ class Model(SQLModel, table=True):
     shortname: str
     longname: str
 
+    runs: list["ObjectDetectionRun"] = Relationship(back_populates="model")
+    categories: list[ModelCategory] = Relationship(back_populates="model")
+
+
+class SampleImage(SQLModel, table=True):
+    """Class to store sample images of datasets to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    dataset_id: int = Field(foreign_key="dataset.id")
+    image_id: str
+    content: bytes = Field(sa_column=Column(LargeBinary))
+
+    dataset: "Dataset" = Relationship(back_populates="sample_images")
+
+    def decode(self) -> PILImage:
+        """Decode content as PIL image.
+
+        Returns:
+            decoded image
+        """
+        with BytesIO(self.content) as buffer:
+            return Image.open(buffer).copy()
+
 
 class ImageAugmentation(SQLModel, table=True):
     """Class to store augmentation information to DB."""
 
     id: int | None = Field(default=None, primary_key=True)
     name: str
-    strength: float | None = None
+    parameter: float | None = None
+    parameter_name: str
+
+    runs: list["ObjectDetectionRun"] = Relationship(back_populates="augmentation")
+
+    def apply(self, image: SampleImage | PILImage) -> PILImage:
+        """Apply the augmentation on an image.
+
+        This method is intended for sample images only. It is not optimized for
+        performance.
+
+        Args:
+            image: the sample image to apply the augmentation to
+
+        Returns:
+            image with the augmentation applied
+        """
+        if isinstance(image, SampleImage):
+            image = image.decode()
+
+        impl = image_augmentations[self.name](self.parameter)
+        return impl.apply(image)
 
 
 class Dataset(SQLModel, table=True):
@@ -48,6 +106,35 @@ class Dataset(SQLModel, table=True):
     shortname: str
     longname: str
 
+    runs: list["ObjectDetectionRun"] = Relationship(back_populates="dataset")
+    ground_truths: list["ObjectDetectionGroundTruth"] = Relationship(
+        back_populates="dataset"
+    )
+    categories: list[DatasetCategory] = Relationship(back_populates="dataset")
+    sample_images: list["SampleImage"] = Relationship(back_populates="dataset")
+
+
+class ObjectDetectionRun(SQLModel, table=True):
+    """Class to store run information in DB.
+
+    A run is characterized by a model, a dataset and an augmentation
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+
+    model_id: int = Field(foreign_key="model.id")
+    model: Model = Relationship(back_populates="runs")
+
+    dataset_id: int = Field(foreign_key="dataset.id")
+    dataset: Dataset = Relationship(back_populates="runs")
+
+    augmentation_id: int = Field(foreign_key="imageaugmentation.id")
+    augmentation: ImageAugmentation = Relationship(back_populates="runs")
+
+    map50: float | None = Field(default=None)
+
+    results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
+
 
 class ObjectDetectionEvalResult(SQLModel, table=True):
     """Class to store object detection task results in DB."""
@@ -55,18 +142,42 @@ class ObjectDetectionEvalResult(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     timestamp: datetime = Field(default_factory=datetime.now)
     image_id: str
-    model_id: int = Field(foreign_key="model.id")
-    dataset_id: int = Field(foreign_key="dataset.id")
-    augmentation_id: int = Field(foreign_key="imageaugmentation.id")
-    label: int | None = Field(foreign_key="modelcategory.id")
+    run_id: int = Field(index=True, foreign_key="objectdetectionrun.id")
+
+    category_id: int | None = Field(foreign_key="modelcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
+    category: ModelCategory | None = Relationship(back_populates="results")
+
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
 
+    confidence: float | None
     bbox_x: float | None
+    """x coordinate (left) of top left corner"""
     bbox_y: float | None
+    """y coordinate (top) of top left corner"""
     bbox_w: float | None
     bbox_h: float | None
+
+    run: ObjectDetectionRun = Relationship(back_populates="results")
+
+    def draw(
+        self,
+        image: PILImage,
+        color: str | tuple[int, int, int],
+        font: PILImageFont | None = None,
+    ) -> PILImage:
+        """Draw the result on an image.
+
+        Args:
+            image: image to draw the result on
+            color: color to draw the result
+            font: font for text
+
+        Returns:
+            a new image (or the same image if the result is not a detection)
+        """
+        return _draw_detection(self, image, color, font)
 
 
 class ObjectDetectionGroundTruth(SQLModel, table=True):
@@ -76,8 +187,11 @@ class ObjectDetectionGroundTruth(SQLModel, table=True):
     image_id: str
     dataset_id: int = Field(foreign_key="dataset.id")
     """identifier of an augmentation, `None` for ground truth"""
-    label: int | None = Field(foreign_key="datasetcategory.id")
+
+    category_id: int | None = Field(foreign_key="datasetcategory.id")
     """category label, can be `None` for images with no bounding boxes"""
+    category: DatasetCategory | None = Relationship(back_populates="ground_truths")
+
     index: int | None
     """index of the bounding box, can be `None` for images with no bounding boxes"""
 
@@ -85,6 +199,78 @@ class ObjectDetectionGroundTruth(SQLModel, table=True):
     bbox_y: float | None
     bbox_w: float | None
     bbox_h: float | None
+
+    dataset: Dataset = Relationship(back_populates="ground_truths")
+
+    def draw(
+        self,
+        image: PILImage,
+        color: str | tuple[int, int, int],
+        font: PILImageFont | None = None,
+    ) -> PILImage:
+        """Draw the ground truth on an image.
+
+        Args:
+            image: image to draw the ground truth on
+            color: color to draw the ground truth
+            font: font for text
+
+        Returns:
+            a new image (or the same image if the ground truth is not a detection)
+        """
+        return _draw_detection(self, image, color, font)
+
+
+def _draw_detection(
+    d: ObjectDetectionGroundTruth | ObjectDetectionEvalResult,
+    /,
+    image: PILImage,
+    color: str | tuple[int, int, int],
+    font: PILImageFont | None = None,
+) -> PILImage:
+    """Draw the detection on an image.
+
+    Args:
+        d: detection to draw
+        image: image to draw the detection on
+        color: color to draw the detection
+        font: font for text
+
+    Returns:
+        a new image (or the same image if the detection is empty)
+    """
+    if (
+        d.bbox_x is None
+        or d.bbox_y is None
+        or d.bbox_w is None
+        or d.bbox_h is None
+        or d.category is None
+    ):
+        return image
+
+    result = image.copy()
+    draw = ImageDraw.Draw(result)
+    draw.rectangle(
+        xy=(
+            d.bbox_x,
+            d.bbox_y,
+            d.bbox_x + d.bbox_w,
+            d.bbox_y + d.bbox_h,
+        ),
+        width=3,
+        outline=color,
+    )
+    cat_name = d.category.name
+    draw.text(
+        xy=(d.bbox_x, d.bbox_y),
+        text=f"{cat_name} ({d.confidence:.2f})"
+        if isinstance(d, ObjectDetectionEvalResult)
+        else cat_name,
+        fill=color,
+        font=font,
+    )
+
+    return result
 
 
 def create_db_and_tables(engine: Engine) -> None:
@@ -188,46 +374,70 @@ def get_augmentation(
     Args:
         session: DB session
         name: name of the augmentation
-        parameter: strength of the augmentation
+        parameter: parameter of the augmentation
 
     Returns:
         one single augmentation or None
     """
     stmt = select(ImageAugmentation).where(
         ImageAugmentation.name == name,
-        ImageAugmentation.strength == parameter,
+        ImageAugmentation.parameter == parameter,
     )
     return first(session.exec(stmt), None)
 
 
-def get_augmentations(session: Session) -> list[ImageAugmentation]:
+def get_augmentations(
+    session: Session, name: str | None = None
+) -> list[ImageAugmentation]:
     """Get augmentations from DB.
 
     Args:
         session: DB session
+        name: name of the augmentation
 
     Returns:
-        all augmentations
+        all augmentations matching the criteria
     """
     stmt = select(ImageAugmentation)
+    if name is not None:
+        stmt = stmt.where(ImageAugmentation.name == name)
+
+    result = session.exec(stmt)
+    return list(result)
+
+
+def get_sample_images(
+    session: Session,
+    dataset: Dataset | None = None,
+) -> list[SampleImage]:
+    """Get sample images from DB.
+
+    Args:
+        session: DB session
+        dataset: the dataset to select images from
+
+    Returns:
+        all sample images or all sample images of the given dataset
+    """
+    stmt = select(SampleImage)
+
+    if dataset is not None:
+        stmt = stmt.where(SampleImage.dataset_id == dataset.id)
+
     result = session.exec(stmt)
     return list(result)
 
 
 def query_detection_result(
     session: Session,
-    model: Model,
-    dataset: Dataset,
-    augmentation: ImageAugmentation,
+    run: ObjectDetectionRun,
     image_id: str | None = None,
 ) -> list[ObjectDetectionEvalResult]:
     """Get object detection results from DB.
 
     Args:
         session: DB session
-        model: model to select results for
-        dataset: dataset to select results for
-        augmentation: augmentation to select results for
+        run: run to select results for
         image_id: image_id to select (this is not a DB key but an identifier given by
                   the dataset)
 
@@ -235,9 +445,7 @@ def query_detection_result(
         all results matching the criteria
     """
     stmt = select(ObjectDetectionEvalResult).where(
-        ObjectDetectionEvalResult.model_id == model.id,
-        ObjectDetectionEvalResult.dataset_id == dataset.id,
-        ObjectDetectionEvalResult.augmentation_id == augmentation.id,
+        ObjectDetectionEvalResult.run_id == run.id,
     )
 
     if image_id is not None:
@@ -274,3 +482,95 @@ def query_detection_ground_truth(
         )
 
     return list(session.exec(stmt))
+
+
+def get_object_detection_runs(
+    session: Session,
+    model: Model | None = None,
+    dataset: Dataset | None = None,
+    augmentation: ImageAugmentation | None = None,
+) -> list[ObjectDetectionRun]:
+    """Get an object detection run from DB.
+
+    Args:
+        session: DB session
+        model: model to select run by
+        dataset: dataset to select run by
+        augmentation: augmentation to select run by
+
+    Returns:
+        list of selected runs
+    """
+    stmt = select(ObjectDetectionRun)
+
+    if dataset is not None:
+        assert dataset.id is not None
+        stmt = stmt.where(ObjectDetectionRun.dataset_id == dataset.id)
+
+    if model is not None:
+        assert model.id is not None
+        stmt = stmt.where(ObjectDetectionRun.model_id == model.id)
+
+    if augmentation is not None:
+        assert augmentation.id is not None
+        stmt = stmt.where(ObjectDetectionRun.augmentation_id == augmentation.id)
+
+    return list(session.exec(stmt))
+
+
+def get_object_detection_run(
+    session: Session, model: Model, dataset: Dataset, augmentation: ImageAugmentation
+) -> ObjectDetectionRun | None:
+    """Get an object detection run from DB.
+
+    Args:
+        session: DB session
+        model: model to select run by
+        dataset: dataset to select run by
+        augmentation: augmentation to select run by
+
+    Returns:
+        the selected run or None
+    """
+    return first(get_object_detection_runs(session, model, dataset, augmentation), None)
+
+
+def get_model_by_id(session: Session, id: int) -> Model:
+    """Get a model by its id.
+
+    Args:
+        session: DB session
+        id: id of the model
+
+    Returns:
+        the model with the specified id
+    """
+    return one(session.exec(select(Model).where(Model.id == id)))
+
+
+def get_dataset_by_id(session: Session, id: int) -> Dataset:
+    """Get a dataset by its id.
+
+    Args:
+        session: DB session
+        id: id of the dataset
+
+    Returns:
+        the dataset with the specified id
+    """
+    return one(session.exec(select(Dataset).where(Dataset.id == id)))
+
+
+def get_image_augmentation_by_id(session: Session, id: int) -> ImageAugmentation:
+    """Get an augmentation by its id.
+
+    Args:
+        session: DB session
+        id: id of the augmentation
+
+    Returns:
+        the augmentation with the specified id
+    """
+    return one(
+        session.exec(select(ImageAugmentation).where(ImageAugmentation.id == id))
+    )

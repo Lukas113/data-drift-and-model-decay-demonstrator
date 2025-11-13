@@ -1,11 +1,11 @@
 from collections.abc import Sequence
-from pathlib import Path
+from dataclasses import dataclass
 from typing import cast
 
-import pytest
 from more_itertools import one
+from PIL.Image import Image as PILImage
 from sqlalchemy import Engine
-from sqlmodel import Session, create_engine
+from sqlmodel import Session
 
 from ddmd_demonstrator.augmentations.image import (
     IdentityAugmentation,
@@ -18,15 +18,17 @@ from ddmd_demonstrator.inference.object_detection import (
     _store_image_augmentation_information,
     _store_model_category_information,
     _store_model_information,
+    _store_run_information,
+    _store_sample_images,
 )
 from ddmd_demonstrator.persistance import (
-    create_db_and_tables,
     get_augmentation,
     get_augmentations,
     get_dataset_categories,
     get_datasets,
     get_model_categories,
     get_models,
+    get_sample_images,
     query_detection_ground_truth,
     query_detection_result,
 )
@@ -40,22 +42,10 @@ from ddmd_demonstrator.tasks import (
 )
 
 
-@pytest.fixture
-def mem_engine() -> Engine:
-    engine = create_engine("sqlite:///:memory:")
-    create_db_and_tables(engine)
-    return engine
-
-
-@pytest.fixture
-def coco128() -> Coco128Dataset:
-    return Coco128Dataset(
-        root_path=Path("test/data/COCO128val/"),
-        annotations_path=Path("test/data/COCO128val/instances_val2017.json"),
-    )
-
-
+@dataclass
 class DummyModel:
+    batchsize: int = 10
+
     def get_modelinfo(self) -> ModelInfo:
         return ModelInfo(shortname="DummyModel", longname="DummyModel v1.337")
 
@@ -131,13 +121,15 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
         db_augmentation = get_augmentation(
             session, name=augmentation.get_name(), parameter=None
         )
-
-        first_qr = query_detection_result(
-            session=session,
+        assert db_augmentation is not None
+        db_run = _store_run_information(
+            session,
             model=db_model,
-            augmentation=db_augmentation,
             dataset=db_dataset,
+            augmentation=db_augmentation,
         )
+
+        first_qr = query_detection_result(session=session, run=db_run)
 
         assert len(first_qr) == len(coco128)
 
@@ -148,12 +140,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
             model=cast("ObjectDetectionModel", model),
             augmentation=augmentation,
         )
-        second_qr = query_detection_result(
-            session=session,
-            dataset=db_dataset,
-            model=db_model,
-            augmentation=db_augmentation,
-        )
+        second_qr = query_detection_result(session=session, run=db_run)
 
         assert len(first_qr) == len(second_qr)
 
@@ -288,10 +275,12 @@ def test_add_model_info_idempotency(mem_engine: Engine):
 def test_add_augmentation(mem_engine: Engine):
     class TestAugmentationWithoutParam(IdentityAugmentation):
         _name = "YetAnotherIdentityAugmentation"
+        _parameter_name = "strength"
 
     class TestAugmentationWithParam(IdentityAugmentation):
         _name = "IdentityWithParam"
         _parameterized = True
+        _parameter_name = "some param"
 
     with Session(mem_engine) as session:
         augmentation_without_param = TestAugmentationWithoutParam(None)
@@ -303,7 +292,8 @@ def test_add_augmentation(mem_engine: Engine):
         )
         assert db_aug.id is not None
         assert db_aug.name == TestAugmentationWithoutParam._name
-        assert db_aug.strength is None
+        assert db_aug.parameter_name == TestAugmentationWithoutParam._parameter_name
+        assert db_aug.parameter is None
 
         assert get_augmentations(session) == [db_aug]
 
@@ -312,7 +302,8 @@ def test_add_augmentation(mem_engine: Engine):
         )
         assert db_aug_with.id is not None
         assert db_aug_with.name == TestAugmentationWithParam._name
-        assert db_aug_with.strength == 3.14
+        assert db_aug_with.parameter_name == TestAugmentationWithParam._parameter_name
+        assert db_aug_with.parameter == 3.14
 
         assert len(get_augmentations(session)) == 2
 
@@ -333,3 +324,64 @@ def test_add_augmentation_idempotency(mem_engine: Engine):
             session, augmentation_without_param
         )
         assert get_augmentations(session) == [db_aug]
+
+
+def test_store_sample_images(mem_engine: Engine, coco128: Coco128Dataset):
+    sample_img_cnt = 13
+    assert sample_img_cnt < len(coco128)
+
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not get_sample_images(session), "new database must be empty"
+        _store_sample_images(
+            session,
+            db_dataset=db_ds,
+            dataset=coco128,
+            sample_image_count=sample_img_cnt,
+        )
+
+        samples = get_sample_images(session)
+        assert len(samples) == sample_img_cnt
+
+        dataset_image_ids = {img.id for img, _ in coco128}
+        assert len({s.image_id for s in samples}) == len(samples), (
+            "sample `image_id`s must be unique but contain duplicates"
+        )
+
+        for s in samples:
+            assert s.id is not None
+            assert s.image_id in dataset_image_ids
+            assert s.dataset_id == db_ds.id
+            assert isinstance(s.decode(), PILImage)
+
+
+def test_store_sample_images_idempotency(mem_engine: Engine, coco128: Coco128Dataset):
+    sample_img_cnt = 13
+    assert sample_img_cnt < len(coco128)
+
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not get_sample_images(session), "new database must be empty"
+
+        _store_sample_images(
+            session,
+            db_dataset=db_ds,
+            dataset=coco128,
+            sample_image_count=sample_img_cnt,
+        )
+
+        first_sample_ids = [s.image_id for s in get_sample_images(session, db_ds)]
+        assert len(first_sample_ids) == sample_img_cnt
+
+        _store_sample_images(
+            session,
+            db_dataset=db_ds,
+            dataset=coco128,
+            sample_image_count=sample_img_cnt,
+        )
+        second_sample_ids = [s.image_id for s in get_sample_images(session, db_ds)]
+        assert first_sample_ids == second_sample_ids
+
+        assert len(set(second_sample_ids)) == len(second_sample_ids), (
+            "sample `image_id`s must be unique but contain duplicates"
+        )

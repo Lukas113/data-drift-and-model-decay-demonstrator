@@ -1,6 +1,12 @@
 """Module containing utility functions."""
 
 from base64 import b64decode, b64encode
+from collections.abc import Callable, Iterable
+from itertools import groupby
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from _typeshed import SupportsRichComparison
 
 
 def encode_base64(data: bytes) -> str:
@@ -25,3 +31,36 @@ def decode_base64(data: str) -> bytes:
         data as bytes object
     """
     return b64decode(data.encode("ascii"))
+
+
+def validate_non_negative[T: (int, float)](value: T) -> T:
+    """Check if a value is not negative.
+
+    Args:
+        value: the value to check
+
+    Returns:
+        The checked value
+
+    Raises:
+        ValueError: if the check failed
+    """
+    if value >= 0:
+        return value
+
+    else:
+        msg = f"Value must be non-negative but was {value}"
+        raise ValueError(msg)
+
+
+def sort_and_groupby[T, T_key: SupportsRichComparison](
+    iterable: Iterable[T], key: Callable[[T], T_key]
+) -> dict[T_key, list[T]]:
+    """Combination of sorted and groupby with the same key.
+
+    Returns:
+        grouper object (see itertools.groupby)
+    """
+    return {
+        key: list(values) for key, values in groupby(sorted(iterable, key=key), key=key)
+    }

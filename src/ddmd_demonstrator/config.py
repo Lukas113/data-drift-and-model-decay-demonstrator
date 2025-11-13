@@ -18,12 +18,21 @@ class ImageAugmentationConfig:
 
 
 @dataclass
+class ModelConfig:
+    """Configuration for object detection model."""
+
+    url: str
+    batchsize: int
+
+
+@dataclass
 class ObjectDetectionInferenceConfig:
     """Configuration for object detection inference."""
 
-    model_urls: list[str]
+    model_configs: list[ModelConfig]
     datasets: list[str]
     augmentation_configs: list[ImageAugmentationConfig]
+    sample_image_count: int = 10
 
 
 @dataclass
