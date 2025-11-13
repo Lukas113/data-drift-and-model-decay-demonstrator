@@ -6,10 +6,9 @@ readme = "Readme.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = [
+    "alembic>=1.17.1",
     "fastapi>=0.121.0",
     "httpx>=0.28.1",
-    "jupyterlab>=4.4.10",
-    "jupyterlab-lsp>=5.2.0",
     "more-itertools>=10.8.0",
     "numpy >= 2.2.0",
     "pillow>=12.0.0",
@@ -45,6 +44,20 @@ dev = [
     # Git pre-commit hooks
     "pre-commit >= 3.3.0",
     "hypothesis[numpy]>=6.146.0",
+]
+jupyter = [
+    "ipywidgets>=8.1.8",
+    "jupyterlab>=4.4.10",
+    "matplotlib>=3.10.7",
+    "pandas>=2.3.3",
+]
+jupyter-optional = [
+    "jupyterlab-code-formatter>=3.0.2",
+    "jupyterlab-lsp>=5.2.0",
+    "jedi-language-server>=0.46.0",
+    "jupyter-collaboration>=4.1.1",
+    "isort>=7.0.0",
+    "black>=25.11.0",
 ]
 
 [build-system]
@@ -213,6 +226,9 @@ select = [
 [tool.ruff.lint.extend-per-file-ignores]
 # Ignore `D` rules everywhere except for the `src/` directory.
 "!src/**.py" = ["INP", "D"]
+
+# less strict rules for the alembic folder
+"alembic/**.py" = ["ERA", "F403", "F405", "W291"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
