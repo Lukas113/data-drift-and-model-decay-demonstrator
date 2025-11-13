@@ -82,8 +82,8 @@ docker-build:
     - docker:29.0-dind
   before_script:
     - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-    - apk update && apk upgrade && apk add --no-cache python3 py3-pip
-    - PIP_BREAK_SYSTEM_PACKAGES=1 pip install --no-cache-dir pillow
+    # - apk update && apk upgrade && apk add --no-cache python3 py3-pip
+    # - PIP_BREAK_SYSTEM_PACKAGES=1 pip install --no-cache-dir pillow
   script:
     - |
       sh test/endpoints/ci-script.sh
