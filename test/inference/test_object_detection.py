@@ -293,7 +293,7 @@ def test_add_augmentation(mem_engine: Engine):
         assert db_aug.id is not None
         assert db_aug.name == TestAugmentationWithoutParam._name
         assert db_aug.parameter_name == TestAugmentationWithoutParam._parameter_name
-        assert db_aug.strength is None
+        assert db_aug.parameter is None
 
         assert get_augmentations(session) == [db_aug]
 
@@ -303,7 +303,7 @@ def test_add_augmentation(mem_engine: Engine):
         assert db_aug_with.id is not None
         assert db_aug_with.name == TestAugmentationWithParam._name
         assert db_aug_with.parameter_name == TestAugmentationWithParam._parameter_name
-        assert db_aug_with.strength == 3.14
+        assert db_aug_with.parameter == 3.14
 
         assert len(get_augmentations(session)) == 2
 

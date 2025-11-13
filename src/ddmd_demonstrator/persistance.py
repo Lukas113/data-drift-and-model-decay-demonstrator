@@ -75,7 +75,7 @@ class ImageAugmentation(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     name: str
-    strength: float | None = None
+    parameter: float | None = None
     parameter_name: str
 
     runs: list["ObjectDetectionRun"] = Relationship(back_populates="augmentation")
@@ -95,7 +95,7 @@ class ImageAugmentation(SQLModel, table=True):
         if isinstance(image, SampleImage):
             image = image.decode()
 
-        impl = image_augmentations[self.name](self.strength)
+        impl = image_augmentations[self.name](self.parameter)
         return impl.apply(image)
 
 
@@ -374,14 +374,14 @@ def get_augmentation(
     Args:
         session: DB session
         name: name of the augmentation
-        parameter: strength of the augmentation
+        parameter: parameter of the augmentation
 
     Returns:
         one single augmentation or None
     """
     stmt = select(ImageAugmentation).where(
         ImageAugmentation.name == name,
-        ImageAugmentation.strength == parameter,
+        ImageAugmentation.parameter == parameter,
     )
     return first(session.exec(stmt), None)
 

@@ -237,7 +237,7 @@ def visualize_parameterized(
         tuples of figure and axes objects, one per (dataset, augmentation) combination.
     """
     parametrized_augmentation_runs = filter(
-        lambda run: run.augmentation.strength is not None, evaluation_runs
+        lambda run: run.augmentation.parameter is not None, evaluation_runs
     )
     results_by_augmentation_and_dataset = sort_and_groupby(
         parametrized_augmentation_runs,
@@ -251,7 +251,7 @@ def visualize_parameterized(
             res, key=lambda run: run.model.longname
         ).items():
             ax.plot(
-                [r.augmentation.strength or float("nan") for r in model_results],
+                [r.augmentation.parameter or float("nan") for r in model_results],
                 [
                     (r.map50 or float("nan"))
                     - (baselines_by_model_name[name].map50 or float("nan"))

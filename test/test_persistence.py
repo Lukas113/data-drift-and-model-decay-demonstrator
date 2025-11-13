@@ -109,7 +109,7 @@ def test_commit_result(mem_engine: Engine):
         ds = Dataset(shortname="coco128", longname="Coco 128 longname")
         model = Model(shortname="yolo", longname="yolo v11 longname")
         aug = ImageAugmentation(
-            name="some augmentation", parameter_name="some param", strength=12.0
+            name="some augmentation", parameter_name="some param", parameter=12.0
         )
 
         sess.add(ds)
@@ -173,7 +173,7 @@ def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
         db_aug = ImageAugmentation(
             name=augmentation.get_name(),
             parameter_name=augmentation._parameter_name,
-            strength=augmentation.parameter,
+            parameter=augmentation.parameter,
         )
 
         sess.add(db_aug)

@@ -102,7 +102,7 @@ def _store_image_augmentation_information(
     else:
         db_aug = DBImageAugmentation(
             name=augmentation.get_name(),
-            strength=augmentation.parameter,
+            parameter=augmentation.parameter,
             parameter_name=augmentation.parameter_name,
         )
         session.add(db_aug)
