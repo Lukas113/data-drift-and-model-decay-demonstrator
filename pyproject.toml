@@ -95,7 +95,7 @@ reportUnknownParameterType = true
 # https://github.com/charliermarsh/ruff
 target-version = "py312"
 line-length = 88
-exclude = ["src/ddmd_demonstrator/_version.py"]
+extend-exclude = ["src/ddmd_demonstrator/_version.py", ".virtual_documents"]
 
 [tool.ruff.lint]
 preview = true
