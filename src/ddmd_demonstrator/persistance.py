@@ -383,7 +383,9 @@ def get_augmentation(
         ImageAugmentation.name == name,
         ImageAugmentation.parameter == parameter,
     )
-    return first(session.exec(stmt), None)
+
+    results: list[ImageAugmentation] = list(session.exec(stmt))
+    return first(results, None)
 
 
 def get_augmentations(
