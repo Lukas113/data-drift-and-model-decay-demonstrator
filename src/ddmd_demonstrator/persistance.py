@@ -99,6 +99,34 @@ class ImageAugmentation(SQLModel, table=True):
         return impl.apply(image)
 
 
+class SubsetImage(SQLModel, table=True):
+    """Class to store image-subset-relation information to DB.
+
+    Each row of this table represents one specific image belonging to one specific
+    subset. I.e. if an image is in multiple subsets there will be multiple instances of
+    this class with the same image_id.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    image_id: str
+    """identifier given by the dataset, not the database"""
+    subset_id: int = Field(foreign_key="subset.id")
+    subset: "Subset" = Relationship(back_populates="images")
+
+
+class Subset(SQLModel, table=True):
+    """Class to store dataset subset information to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+
+    dataset_id: int = Field(foreign_key="dataset.id")
+    dataset: "Dataset" = Relationship(back_populates="subsets")
+    images: list[SubsetImage] = Relationship(back_populates="subset")
+
+    map50: float | None = None
+
+
 class Dataset(SQLModel, table=True):
     """Class to store dataset information to DB."""
 
@@ -112,6 +140,7 @@ class Dataset(SQLModel, table=True):
     )
     categories: list[DatasetCategory] = Relationship(back_populates="dataset")
     sample_images: list["SampleImage"] = Relationship(back_populates="dataset")
+    subsets: list[Subset] = Relationship(back_populates="dataset")
 
 
 class ObjectDetectionRun(SQLModel, table=True):
@@ -131,7 +160,7 @@ class ObjectDetectionRun(SQLModel, table=True):
     augmentation_id: int = Field(foreign_key="imageaugmentation.id")
     augmentation: ImageAugmentation = Relationship(back_populates="runs")
 
-    map50: float | None = Field(default=None)
+    map50: float | None = None
 
     results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
 

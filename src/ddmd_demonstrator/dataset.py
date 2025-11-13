@@ -1,11 +1,13 @@
 """Datasets for evaluation tasks."""
 
 import json
-import tomllib
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, NewType, override
+
+from serde.toml import from_toml, to_toml
 
 from ddmd_demonstrator.registry import Registry
 from ddmd_demonstrator.tasks import (
@@ -18,6 +20,21 @@ from ddmd_demonstrator.tasks import (
 ObjectID = NewType("ObjectID", str)
 ImageID = NewType("ImageID", ObjectID)
 CategoryID = NewType("CategoryID", str)
+
+
+@dataclass
+class Subset:
+    """Subset of a dataset."""
+
+    name: str
+    ids: list[ObjectID]
+
+
+@dataclass
+class SubsetConfig:
+    """Subset configuration of a dataset."""
+
+    subsets: list[Subset]
 
 
 class DemonstratorDataset[T_in, T_out](ABC):
@@ -38,34 +55,35 @@ class DemonstratorDataset[T_in, T_out](ABC):
     @abstractmethod
     def __getitem__(self, index: int) -> tuple[T_in, T_out]: ...
 
+    def get_subsets(self) -> list[Subset]:
+        """Method to get all subsets of a dataset.
+
+        Returns:
+            list of all subsets
+        """
+        return []
+
     @classmethod
-    def get_subsets(cls, conf: Path | str | None = None) -> dict[str, list[ObjectID]]:
+    def load_subsets(cls, conf: Path | str | None = None) -> list[Subset]:
         """Subset definition, where `{<subset-id>:[<did1>, <did2>, ...], ...}`.
 
         Args:
             conf: yaml or toml file with subset definition.
 
-        Raises:
-            RuntimeError: If `conf` toml has no [[subsets]] section.
-
         Returns:
             subsets.
         """
         if conf is None:
-            return {}
-        with open(conf, "rb") as f:
-            subsets = tomllib.load(f)
-        if "subsets" not in subsets:
-            err_msg = f"Expects {conf} to have [subsets] section!"
-            raise RuntimeError(err_msg)
-        assert len(subsets["subsets"]) > 0
-        return subsets["subsets"]
+            return []
+
+        conf = Path(conf)
+        return from_toml(SubsetConfig, conf.read_text()).subsets
 
     @classmethod
     def dump_subsets(
         cls,
         conf: Path | str,
-        subsets: dict[str, list[ObjectID]],
+        subsets: list[Subset],
     ) -> None:
         """Dumps `subsets` into `conf` toml.
 
@@ -73,14 +91,10 @@ class DemonstratorDataset[T_in, T_out](ABC):
             conf: toml filepath.
             subsets: subsets `{<subset-id>:[<did1>, <did2>, ...], ...}`.
         """
-        assert str(conf).endswith(".toml")
-        with open(conf, "w", encoding="utf-8") as f:
-            f.write("[subsets]\n")
-            for key, values in subsets.items():
-                f.write(f"{key} = [\n")
-                for v in values:
-                    f.write(f'    "{v}",\n')
-                f.write("]\n")
+        conf = Path(conf)
+        assert conf.name.endswith(".toml")
+
+        conf.write_text(to_toml(SubsetConfig(subsets)))
 
     @abstractmethod
     def __len__(self) -> int: ...
@@ -205,6 +219,30 @@ class Coco128Dataset(ObjectDetectionDataset):
                 bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2], h=bb[3]),
             )
             self.results[ImageID(ObjectID(str(ann["image_id"])))].append(res)
+
+    @override
+    def get_subsets(self) -> list[Subset]:
+        person_subset = Subset(
+            "person",
+            [
+                img_id
+                for img_id, detections in self.results.items()
+                if any(d.label.description == "person" for d in detections)
+            ],
+        )
+        assert person_subset.ids
+
+        traffic_light_subset = Subset(
+            "traffic light",
+            [
+                img_id
+                for img_id, detections in self.results.items()
+                if any(d.label.description == "traffic light" for d in detections)
+            ],
+        )
+
+        assert traffic_light_subset.ids
+        return [person_subset, traffic_light_subset]
 
     @property
     @override
