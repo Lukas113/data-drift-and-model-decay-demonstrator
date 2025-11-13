@@ -1,9 +1,13 @@
 """Evaluation for object detection."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TypedDict
 
 import torch
+from matplotlib import pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from more_itertools import one
 from sqlmodel import Session, select
 from torch import Tensor
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
@@ -22,6 +26,7 @@ from ddmd_demonstrator.persistance import (
     get_models,
     get_object_detection_runs,
 )
+from ddmd_demonstrator.utils import sort_and_groupby
 
 
 class _DetectionMetricsPred(TypedDict):
@@ -72,13 +77,18 @@ class Evaluator:
         """
         return get_datasets(self.session, name)
 
-    def list_augmentations(self) -> list[DBAugmentation]:
+    def list_augmentations(
+        self, name: str | None = None
+    ) -> list[DBAugmentation] | DBAugmentation:
         """List all available augmentations.
 
+        Args:
+            name: name of the augmentation
+
         Returns:
-            list of all augmentations
+            list of all augmentations or augmentations matching the name
         """
-        return get_augmentations(self.session)
+        return get_augmentations(self.session, name)
 
     def list_runs(
         self,
@@ -181,21 +191,81 @@ class Evaluator:
 
     def evaluate(
         self, run: DBRun, label_mapping: Mapping[int, int] | None = None
-    ) -> float:
+    ) -> None:
         """Evaluate a run.
+
+        The result of the evaluation is stored to database
 
         Args:
             run: the run to evaluate
-            label_mapping: mapping from model labels to dataset labels
+            label_mapping: mapping from model labels to dataset labels. If no mapping
+                           is provided a default mapping based on category names is
+                           performed.
 
-        Returns:
-            map50
         """
+        if run.map50 is not None:
+            return
+
+        if label_mapping is None:
+            label_mapping = create_intersection_category_mapping(run.dataset, run.model)
+
         map_ = MeanAveragePrecision(box_format="xywh")
         preds = self._get_results_per_image(run, label_mapping=label_mapping)
         targets = self._get_ground_truths_per_image(run.dataset)
         metrics = map_.forward(preds=preds, target=targets)
-        return metrics["map_50"].item()
+        run.map50 = metrics["map_50"].item()
+
+        # commit result to database
+        self.session.add(run)
+        self.session.commit()
+        self.session.refresh(run)
+
+
+def visualize_parameterized(
+    evaluation_runs: list[DBRun],
+    baseline_runs: list[DBRun],
+) -> Iterable[tuple[Figure, Axes]]:
+    """Visualize model decay for all augmentations with parameters.
+
+    Args:
+        evaluation_runs: runs to use as "decay evaluations"
+        baseline_runs: runs to use as baseline. There *must* be at least one per model
+        and dataset combination. There *should* be *exactly one* per model and dataset
+        combination.
+
+    Yields:
+        tuples of figure and axes objects, one per (dataset, augmentation) combination.
+    """
+    parametrized_augmentation_runs = filter(
+        lambda run: run.augmentation.strength is not None, evaluation_runs
+    )
+    results_by_augmentation_and_dataset = sort_and_groupby(
+        parametrized_augmentation_runs,
+        key=lambda run: (run.augmentation.name, run.dataset.longname),
+    )
+    baselines_by_model_name = {run.model.longname: run for run in baseline_runs}
+
+    for (aug_name, dataset_name), res in results_by_augmentation_and_dataset.items():
+        fig, ax = plt.subplots()
+        for name, model_results in sort_and_groupby(
+            res, key=lambda run: run.model.longname
+        ).items():
+            ax.plot(
+                [r.augmentation.strength or float("nan") for r in model_results],
+                [
+                    (r.map50 or float("nan"))
+                    - (baselines_by_model_name[name].map50 or float("nan"))
+                    for r in model_results
+                ],
+                label=name,
+            )
+        ax.legend()
+        ax.set_title(f"Dataset {dataset_name} with {aug_name} Augmentation")
+        ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+        ax.set_xlabel(one({r.augmentation.parameter_name for r in res}))
+        fig.tight_layout()
+
+        yield (fig, ax)
 
 
 def create_intersection_category_mapping(

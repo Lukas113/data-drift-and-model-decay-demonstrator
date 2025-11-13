@@ -275,10 +275,12 @@ def test_add_model_info_idempotency(mem_engine: Engine):
 def test_add_augmentation(mem_engine: Engine):
     class TestAugmentationWithoutParam(IdentityAugmentation):
         _name = "YetAnotherIdentityAugmentation"
+        _parameter_name = "strength"
 
     class TestAugmentationWithParam(IdentityAugmentation):
         _name = "IdentityWithParam"
         _parameterized = True
+        _parameter_name = "some param"
 
     with Session(mem_engine) as session:
         augmentation_without_param = TestAugmentationWithoutParam(None)
@@ -290,6 +292,7 @@ def test_add_augmentation(mem_engine: Engine):
         )
         assert db_aug.id is not None
         assert db_aug.name == TestAugmentationWithoutParam._name
+        assert db_aug.parameter_name == TestAugmentationWithoutParam._parameter_name
         assert db_aug.strength is None
 
         assert get_augmentations(session) == [db_aug]
@@ -299,6 +302,7 @@ def test_add_augmentation(mem_engine: Engine):
         )
         assert db_aug_with.id is not None
         assert db_aug_with.name == TestAugmentationWithParam._name
+        assert db_aug_with.parameter_name == TestAugmentationWithParam._parameter_name
         assert db_aug_with.strength == 3.14
 
         assert len(get_augmentations(session)) == 2

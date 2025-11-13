@@ -76,6 +76,7 @@ class ImageAugmentation(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
     strength: float | None = None
+    parameter_name: str
 
     runs: list["ObjectDetectionRun"] = Relationship(back_populates="augmentation")
 
@@ -129,6 +130,8 @@ class ObjectDetectionRun(SQLModel, table=True):
 
     augmentation_id: int = Field(foreign_key="imageaugmentation.id")
     augmentation: ImageAugmentation = Relationship(back_populates="runs")
+
+    map50: float | None = Field(default=None)
 
     results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
 
@@ -383,16 +386,22 @@ def get_augmentation(
     return first(session.exec(stmt), None)
 
 
-def get_augmentations(session: Session) -> list[ImageAugmentation]:
+def get_augmentations(
+    session: Session, name: str | None = None
+) -> list[ImageAugmentation]:
     """Get augmentations from DB.
 
     Args:
         session: DB session
+        name: name of the augmentation
 
     Returns:
-        all augmentations
+        all augmentations matching the criteria
     """
     stmt = select(ImageAugmentation)
+    if name is not None:
+        stmt = stmt.where(ImageAugmentation.name == name)
+
     result = session.exec(stmt)
     return list(result)
 

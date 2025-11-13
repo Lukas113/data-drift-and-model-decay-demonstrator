@@ -108,7 +108,9 @@ def test_commit_result(mem_engine: Engine):
     with Session(mem_engine) as sess:
         ds = Dataset(shortname="coco128", longname="Coco 128 longname")
         model = Model(shortname="yolo", longname="yolo v11 longname")
-        aug = ImageAugmentation(name="some augmentation", strength=12.0)
+        aug = ImageAugmentation(
+            name="some augmentation", parameter_name="some param", strength=12.0
+        )
 
         sess.add(ds)
         sess.add(model)
@@ -147,7 +149,7 @@ def test_commit_result(mem_engine: Engine):
         res = ObjectDetectionEvalResult(
             image_id="some_random_image",
             run_id=db_run.id,
-            label=cat.id,
+            category_id=cat.id,
             confidence=0.7,
             index=1,
             bbox_x=1,
@@ -169,7 +171,9 @@ def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
         augmentation = JPEGAugmentation(20)
 
         db_aug = ImageAugmentation(
-            name=augmentation.get_name(), strength=augmentation.parameter
+            name=augmentation.get_name(),
+            parameter_name=augmentation._parameter_name,
+            strength=augmentation.parameter,
         )
 
         sess.add(db_aug)

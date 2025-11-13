@@ -5,7 +5,6 @@ from itertools import product
 from math import ceil
 
 import numpy as np
-from more_itertools import one
 from sqlmodel import Session, create_engine
 from tqdm import tqdm
 
@@ -102,7 +101,9 @@ def _store_image_augmentation_information(
 
     else:
         db_aug = DBImageAugmentation(
-            name=augmentation.get_name(), strength=augmentation.parameter
+            name=augmentation.get_name(),
+            strength=augmentation.parameter,
+            parameter_name=augmentation.parameter_name,
         )
         session.add(db_aug)
         session.commit()
@@ -401,10 +402,17 @@ def run_inference(config: ObjectDetectionConfig) -> None:
         for model_cfg, dataset_name, (
             augmentation_name,
             augmentation_parameter,
-        ) in product(
-            config.inference_config.model_configs,
-            config.inference_config.datasets,
-            aug_cfgs,
+        ) in tqdm(
+            product(
+                config.inference_config.model_configs,
+                config.inference_config.datasets,
+                aug_cfgs,
+            ),
+            desc="Overall Progress:",
+            position=1,
+            total=len(config.inference_config.model_configs)
+            * len(config.inference_config.datasets)
+            * len(aug_cfgs),
         ):
             model = ObjectDetectionModel(
                 url=model_cfg.url, batchsize=model_cfg.batchsize
@@ -425,32 +433,6 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 model,
                 sample_image_count=config.inference_config.sample_image_count,
             )
-
-            # query db to check results
-            db_model = one(get_models(session, longname=model.get_modelinfo().longname))
-            db_dataset = one(get_datasets(session, longname=dataset.longname))
-            db_augmentation = get_augmentation(
-                session, name=augmentation.get_name(), parameter=augmentation.parameter
-            )
-            assert db_augmentation is not None
-            db_run = get_object_detection_run(
-                session,
-                model=db_model,
-                augmentation=db_augmentation,
-                dataset=db_dataset,
-            )
-            assert db_run is not None
-
-            results = query_detection_result(session, run=db_run)
-
-            print(f"{len(results)=}")
-
-            truths = query_detection_ground_truth(
-                session,
-                dataset=db_dataset,
-            )
-
-            print(f"{len(truths)=}")
 
 
 if __name__ == "__main__":
