@@ -179,18 +179,19 @@ class DatasetRegistry(Registry[type[DemonstratorDataset[Any, Any]]]):
 datasets: Final[DatasetRegistry] = DatasetRegistry()
 
 
-@datasets.register("Coco128 Validation")
-class Coco128Dataset(ObjectDetectionDataset):
-    """Coco 128 Dataset."""
+class CocoDataset(ObjectDetectionDataset):
+    """Coco Dataset."""
 
     def __init__(self, root_path: Path | str, annotations_path: Path | str) -> None:
         """Create a new dataset instance.
+
+        Dataset and annotations: `https://cocodataset.org/#download`
 
         Args:
             root_path: path to dataset root
             annotations_path: path to annotations json file.
                 json spec see `https://labelformat.com/formats/object-detection/coco/`
-                download see `https://github.com/developer0hye/COCO128/tree/main/annotations`
+                coco128: `https://github.com/developer0hye/COCO128/tree/main/annotations`
         """
         super().__init__()
 
@@ -244,11 +245,6 @@ class Coco128Dataset(ObjectDetectionDataset):
         assert traffic_light_subset.ids
         return [person_subset, traffic_light_subset]
 
-    @property
-    @override
-    def shortname(self) -> str:
-        return "Coco128"
-
     @override
     def get_categories(self) -> list[Category]:
         return list(self._categories.values())
@@ -263,3 +259,33 @@ class Coco128Dataset(ObjectDetectionDataset):
     ) -> tuple[EvaluationImage, list[ObjectDetectionResult]]:
         id, img_path = self.images[index]
         return (EvaluationImage(id=id, content=img_path.read_bytes()), self.results[id])
+
+
+@datasets.register("Coco128 Validation")
+class Coco128Dataset(CocoDataset):
+    """Coco 128 Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "Coco128"
+
+
+@datasets.register("Coco Train")
+class CocoTrainDataset(CocoDataset):
+    """Coco Train Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "Coco-train"
+
+
+@datasets.register("Coco128 Validation")
+class CocoValDataset(CocoDataset):
+    """Coco Validation Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "Coco-val"
