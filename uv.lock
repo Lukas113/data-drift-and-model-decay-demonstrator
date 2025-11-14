@@ -505,6 +505,7 @@ dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "matplotlib" },
     { name = "more-itertools" },
     { name = "numpy" },
     { name = "pillow" },
@@ -541,7 +542,6 @@ dev = [
 jupyter = [
     { name = "ipywidgets" },
     { name = "jupyterlab" },
-    { name = "matplotlib" },
     { name = "pandas" },
 ]
 jupyter-optional = [
@@ -558,6 +558,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.17.1" },
     { name = "fastapi", specifier = ">=0.121.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "matplotlib", specifier = ">=3.10.7" },
     { name = "more-itertools", specifier = ">=10.8.0" },
     { name = "numpy", specifier = ">=2.2.0" },
     { name = "pillow", specifier = ">=12.0.0" },
@@ -591,7 +592,6 @@ dev = [
 jupyter = [
     { name = "ipywidgets", specifier = ">=8.1.8" },
     { name = "jupyterlab", specifier = ">=4.4.10" },
-    { name = "matplotlib", specifier = ">=3.10.7" },
     { name = "pandas", specifier = ">=2.3.3" },
 ]
 jupyter-optional = [
