@@ -26,11 +26,10 @@ dependencies = [
 [dependency-groups]
 dev = [
     # Auto-formatters and static analysis
-    "ruff >= 0.14.1",
+    "ruff == 0.14.3",
     # Static analysis
-    "mypy >= 1.15.0",
-    "mypy-extensions >= 1.0.0",
-    "pydoclint >= 0.6.6",
+    "mypy == 1.15.0",
+    "mypy-extensions == 1.0.0",
     # Test framework
     "pytest>=8.4.2",
     "pytest-xdist >= 3.1.0",
@@ -96,7 +95,7 @@ reportUnknownParameterType = true
 # https://github.com/charliermarsh/ruff
 target-version = "py312"
 line-length = 88
-exclude = ["src/ddmd_demonstrator/_version.py"]
+extend-exclude = ["src/ddmd_demonstrator/_version.py", ".virtual_documents"]
 
 [tool.ruff.lint]
 preview = true

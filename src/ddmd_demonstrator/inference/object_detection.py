@@ -19,6 +19,7 @@ from ddmd_demonstrator.dataset import (
     batch,
     datasets,
 )
+from ddmd_demonstrator.evaluation.object_detection import Evaluator
 from ddmd_demonstrator.persistance import (
     Dataset as DBDataset,
     DatasetCategory as DBDatasetCategory,
@@ -391,7 +392,7 @@ def run_inference(config: ObjectDetectionConfig) -> None:
             }` could not be found in image augmentations registry"
             raise RuntimeError(msg)
 
-    engine = create_engine("sqlite:///test.db")
+    engine = create_engine("sqlite:///database.db")
     create_db_and_tables(engine)
     with Session(engine) as session:
         aug_cfgs: list[tuple[str, float | None]] = [
@@ -408,7 +409,7 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 config.inference_config.datasets,
                 aug_cfgs,
             ),
-            desc="Overall Progress:",
+            desc="Inference Overall Progress:",
             position=1,
             total=len(config.inference_config.model_configs)
             * len(config.inference_config.datasets)
@@ -433,6 +434,11 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 model,
                 sample_image_count=config.inference_config.sample_image_count,
             )
+
+        # evaluate runs
+        e = Evaluator(session)
+        for run in tqdm(e.list_runs(), desc="Evaluation"):
+            e.evaluate(run)
 
 
 if __name__ == "__main__":

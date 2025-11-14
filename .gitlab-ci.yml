@@ -2,7 +2,8 @@ default:
   image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
   before_script:
   - uv venv
-  - uv pip install '.[dev]'
+  - source .venv/bin/activate
+  - uv sync --group dev
 
 stages:
 - lint
@@ -13,27 +14,27 @@ stages:
 format:
   stage: lint
   script:
-    - uv run ruff format --check src
+    - ruff format --check src
   rules:
     - if: $CI_PIPELINE_SOURCE != "web"
 ruff:
   stage: lint
   script:
-    - uv run ruff check .
+    - ruff check .
   rules:
     - if: $CI_PIPELINE_SOURCE != "web"
 
 mypy:
   stage: lint
   script:
-    - uv run mypy --install-types --non-interactive src
+    - mypy --install-types --non-interactive src
   rules:
     - if: $CI_PIPELINE_SOURCE != "web"
 
 unittest:
   stage: test
   script:
-    - uv run pytest --verbose
+    - pytest --verbose
   rules:
     - if: $CI_PIPELINE_SOURCE != "web"
 
@@ -44,7 +45,7 @@ unittest:
   - ln -fs /usr/share/zoneinfo/Europe/Zurich /etc/localtime
   - apt-get update
   - apt-get install -y graphviz pcre2-utils make
-  - uv sync --all-groups --link-mode=copy
+  - uv sync --group dev --link-mode=copy
 
   script:
   - mkdir public

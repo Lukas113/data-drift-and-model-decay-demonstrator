@@ -144,3 +144,4 @@ data/COCO128/
 
 # sqlite database files
 *.db
+.virtual_documents

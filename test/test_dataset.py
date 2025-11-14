@@ -1,7 +1,13 @@
 import os
 from tempfile import TemporaryDirectory
+from typing import cast
 
-from ddmd_demonstrator.dataset import Coco128Dataset, DemonstratorDataset
+from ddmd_demonstrator.dataset import (
+    Coco128Dataset,
+    DemonstratorDataset,
+    ObjectID,
+    Subset,
+)
 from ddmd_demonstrator.tasks import EvaluationImage
 
 
@@ -27,11 +33,20 @@ def test_iter(coco128: Coco128Dataset) -> None:
 
 
 def test_subsets() -> None:
-    subsets = {"ss1": ["f1", "f3", "f5", "f6"], "ss2": ["f2", "f3", "f4"]}
+    subsets = [
+        Subset("ss1", cast("list[ObjectID]", ["f1", "f3", "f5", "f6"])),
+        Subset("ss2", cast("list[ObjectID]", ["f2", "f3", "f4"])),
+    ]
+
     with TemporaryDirectory() as tmpdir:
         fsubset = os.path.join(tmpdir, "subset.toml")
         DemonstratorDataset.dump_subsets(fsubset, subsets)
+
         assert os.path.exists(fsubset)
-        assert DemonstratorDataset.get_subsets() == {}
-        loaded_subsets = DemonstratorDataset.get_subsets(fsubset)
-    assert loaded_subsets == subsets
+
+        loaded_subsets = DemonstratorDataset.load_subsets(fsubset)
+        assert loaded_subsets == subsets
+
+
+def test_load_empty_subset_file() -> None:
+    assert DemonstratorDataset.load_subsets() == []
