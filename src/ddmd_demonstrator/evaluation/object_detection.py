@@ -21,6 +21,7 @@ from ddmd_demonstrator.persistance import (
     ObjectDetectionRun as DBRun,
     Subset as DBSubset,
     SubsetImage as DBSubsetImage,
+    SubsetResult as DBSubsetResult,
     get_augmentations,
     get_dataset_categories,
     get_datasets,
@@ -236,7 +237,8 @@ class Evaluator:
 
         """
         if (subset is None and run.map50 is not None) or (
-            subset is not None and subset.map50 is not None
+            subset is not None
+            and subset.id in {r.subset_id for r in run.subset_results}
         ):
             return
 
@@ -249,14 +251,29 @@ class Evaluator:
         )
         targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
         metrics = map_.forward(preds=preds, target=targets)
+        map50 = metrics["map_50"].item()
 
-        target = subset or run
-        target.map50 = metrics["map_50"].item()
+        if subset is None:
+            run.map50 = map50
 
-        # commit result to database
-        self.session.add(target)
-        self.session.commit()
-        self.session.refresh(target)
+            # commit result to database
+            self.session.add(run)
+            self.session.commit()
+            self.session.refresh(run)
+
+        else:
+            assert run.id is not None
+            assert subset.id is not None
+            subset_res = DBSubsetResult(
+                run_id=run.id,
+                subset_id=subset.id,
+                map50=map50,
+            )
+
+            self.session.add(subset_res)
+            self.session.commit()
+            self.session.refresh(subset_res)
+            assert subset_res is not None
 
 
 def visualize_parameterized(

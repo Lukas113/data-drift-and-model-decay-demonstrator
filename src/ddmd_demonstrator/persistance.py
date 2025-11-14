@@ -98,6 +98,13 @@ class ImageAugmentation(SQLModel, table=True):
         impl = image_augmentations[self.name](self.parameter)
         return impl.apply(image)
 
+    def __str__(self) -> str:
+        return (
+            f"{self.name} ({self.parameter_name}={self.parameter})"
+            if self.parameter is not None
+            else self.name
+        )
+
 
 class SubsetImage(SQLModel, table=True):
     """Class to store image-subset-relation information to DB.
@@ -122,9 +129,23 @@ class Subset(SQLModel, table=True):
 
     dataset_id: int = Field(foreign_key="dataset.id")
     dataset: "Dataset" = Relationship(back_populates="subsets")
-    images: list[SubsetImage] = Relationship(back_populates="subset")
 
-    map50: float | None = None
+    images: list[SubsetImage] = Relationship(back_populates="subset")
+    results: list["SubsetResult"] = Relationship(back_populates="subset")
+
+
+class SubsetResult(SQLModel, table=True):
+    """Class to store subset results to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+
+    subset_id: int = Field(foreign_key="subset.id")
+    subset: Subset = Relationship(back_populates="results")
+
+    run_id: int = Field(foreign_key="objectdetectionrun.id")
+    run: "ObjectDetectionRun" = Relationship(back_populates="subset_results")
+
+    map50: float
 
 
 class Dataset(SQLModel, table=True):
@@ -163,6 +184,7 @@ class ObjectDetectionRun(SQLModel, table=True):
     map50: float | None = None
 
     results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
+    subset_results: list[SubsetResult] = Relationship(back_populates="run")
 
 
 class ObjectDetectionEvalResult(SQLModel, table=True):

@@ -15,10 +15,7 @@ datasets = ["Coco128 Validation"]
 augmentation_configs = [
     { name = "Grayscale" },
     { name = "Identity" },
-    { name = "Brightness", reference_parameters = [
-        { name = "dark", value = 0.3 },
-        { name = "bright", value = 1.8 },
-    ], parameter = [
+    { name = "Brightness", parameter = [
         0.3,
         0.5,
         0.8,
