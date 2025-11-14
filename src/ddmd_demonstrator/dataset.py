@@ -1,12 +1,16 @@
 """Datasets for evaluation tasks."""
 
+import collections
 import json
+import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, NewType, override
+from typing import Any, ClassVar, Final, Literal, NewType, override
+from xml.etree.ElementTree import Element as ET_Element, parse as ET_parse
 
+import requests  # type: ignore[import-untyped]
 from serde.toml import from_toml, to_toml
 
 from ddmd_demonstrator.registry import Registry
@@ -62,6 +66,20 @@ class DemonstratorDataset[T_in, T_out](ABC):
             list of all subsets
         """
         return []
+
+    @classmethod
+    def download(cls, url: str, dst: str | Path, chunk_size: int = 128) -> None:
+        """Download utility function.
+
+        Args:
+            url: GET `url`
+            dst: destination path
+            chunk_size: download chunk-size
+        """
+        r = requests.get(url, stream=True)
+        with open(dst, "wb") as fd:
+            for chunk in r.iter_content(chunk_size=chunk_size):
+                fd.write(chunk)
 
     @classmethod
     def load_subsets(cls, conf: Path | str | None = None) -> list[Subset]:
@@ -281,7 +299,7 @@ class CocoTrainDataset(CocoDataset):
         return "Coco-train"
 
 
-@datasets.register("Coco128 Validation")
+@datasets.register("Coco Validation")
 class CocoValDataset(CocoDataset):
     """Coco Validation Dataset."""
 
@@ -289,3 +307,203 @@ class CocoValDataset(CocoDataset):
     @override
     def shortname(self) -> str:
         return "Coco-val"
+
+
+class VOCDataset(ObjectDetectionDataset):
+    """PascalVOC dataset."""
+
+    _UL_ASSETS_URL: Final[str] = (
+        "https://github.com/ultralytics/assets/releases/download/v0.0.0"
+    )
+    TRAIN_VAL_2007_URL: Final[str] = f"{_UL_ASSETS_URL}/VOCtest_06-Nov-2007.zip"
+    TEST_2007_URL: Final[str] = f"{_UL_ASSETS_URL}/VOCtrainval_06-Nov-2007.zip"
+    TRAIN_VAL_2012_URL: Final[str] = f"{_UL_ASSETS_URL}/VOCtrainval_11-May-2012.zip"
+
+    # split-set in subclass, possible values in `ImageSets/Main/*.txt`
+    _SPLIT: Literal[  # (e.g. train.txt, val.txt, dog_val.txt, ...)
+        "train", "val", "trainval"
+    ]
+    VOC_CLASSES: ClassVar[dict[str, int]] = {  # alphabetically ordered
+        "aeroplane": 0,
+        "bicycle": 1,
+        "bird": 2,
+        "boat": 3,
+        "bottle": 4,
+        "bus": 5,
+        "car": 6,
+        "cat": 7,
+        "chair": 8,
+        "cow": 9,
+        "diningtable": 10,
+        "dog": 11,
+        "horse": 12,
+        "motorbike": 13,
+        "person": 14,
+        "pottedplant": 15,
+        "sheep": 16,
+        "sofa": 17,
+        "train": 18,
+        "tvmonitor": 19,
+    }
+
+    def __init__(
+        self,
+        root_path: Path | str,
+        *,
+        subsplit: str | None = None,
+    ) -> None:
+        """Create a new dataset instance.
+
+        `cls.download` may be used to get the dataset as zip archive.
+
+        Args:
+            root_path: path to dataset root
+            subsplit: A set file in VOC `ImageSets/Main/*.txt`, must match `_SPLIT`
+
+        Raises:
+            FileNotFoundError: In case dir structure in `root_path` is unexpected.
+            ValueError: In case `subsplit` violates `_SPLIT`.
+        """
+        super().__init__()
+        annotations_dir = os.path.join(root_path, "Annotations")
+        images_dir = os.path.join(root_path, "JPEGImages")
+        splits_dir = os.path.join(root_path, "ImageSets", "Main")
+        if (
+            not os.path.exists(annotations_dir)
+            or not os.path.exists(images_dir)
+            or not os.path.exists(splits_dir)
+        ):
+            err_msg = f"Expected `Annotations`, `JPEGImages` & `ImageSets/Main` in {root_path}"  # noqa: E501
+            raise FileNotFoundError(err_msg)
+        if subsplit is None:
+            subsplit = self._SPLIT
+            subsplit_prefix = ""
+        else:
+            subsplit_prefix = "_"
+        if not subsplit.endswith(".txt"):
+            subsplit = f"{subsplit}.txt"
+        if not subsplit.endswith(f"{subsplit_prefix}{self._SPLIT}.txt"):
+            err_msg = f"{subsplit=} of {self._SPLIT=} must end with {f'{subsplit_prefix}{self._SPLIT}.txt'}"  # noqa: E501
+            raise ValueError(err_msg)
+        split_f = os.path.join(splits_dir, subsplit)
+        with open(os.path.join(split_f), encoding="utf-8") as f:
+            file_names = [x.strip() for x in f.readlines()]
+        self.images: list[tuple[ImageID, Path]] = [
+            (
+                ImageID(ObjectID(file_name)),
+                Path(os.path.join(images_dir, f"{file_name}.jpg")),
+            )
+            for file_name in file_names
+        ]
+        self.results: dict[ImageID, list[ObjectDetectionResult]] = {
+            ImageID(ObjectID(file_name)): self.get_img_obj_anns(
+                xml=os.path.join(annotations_dir, f"{file_name}.xml")
+            )
+            for file_name in file_names
+        }
+        assert len(self.images) == len(self.results)
+
+    @classmethod
+    def get_img_obj_anns(cls, xml: str | Path) -> list[ObjectDetectionResult]:
+        """Gets image annotations of `xml`.
+
+        Args:
+            xml: XML to get image annotations.
+
+        Returns:
+            Parsed object detection image annotations.
+        """
+        annotation = cls.parse_voc_xml(ET_parse(xml).getroot())
+        img_objects: list[dict[str, Any]] = annotation["annotation"]["object"]
+        odrs: list[ObjectDetectionResult] = []
+        for img_object in img_objects:
+            bndbox = img_object["bndbox"]
+            xmin, ymin, xmax, ymax = (
+                float(bndbox["xmin"]),
+                float(bndbox["ymin"]),
+                float(bndbox["xmax"]),
+                float(bndbox["ymax"]),
+            )
+            obj_name = img_object["name"]
+            odrs.append(
+                ObjectDetectionResult(
+                    confidence="groundtruth",
+                    label=Category(
+                        code=cls.VOC_CLASSES[obj_name], description=obj_name
+                    ),
+                    bbox=BoundingBox(x=xmin, y=ymin, w=xmax - xmin, h=ymax - ymin),
+                )
+            )
+        return odrs
+
+    @classmethod
+    def parse_voc_xml(cls, node: ET_Element) -> dict[str, Any]:
+        """VOC xml-annotation parsing.
+
+        Args:
+            node: node to parse.
+
+        Returns:
+            Parsed annotations as dict.
+        """
+        voc_dict: dict[str, Any] = {}
+        children = list(node)
+        if children:
+            def_dic: dict[str, Any] = collections.defaultdict(list)
+            for dc in map(cls.parse_voc_xml, children):
+                for ind, v in dc.items():
+                    def_dic[ind].append(v)
+            if node.tag == "annotation":
+                def_dic["object"] = [def_dic["object"]]
+            voc_dict = {
+                node.tag: {
+                    ind: v[0] if len(v) == 1 else v for ind, v in def_dic.items()
+                }
+            }
+        if node.text:
+            text = node.text.strip()
+            if not children:
+                voc_dict[node.tag] = text
+        return voc_dict
+
+    @override
+    def get_categories(self) -> list[Category]:
+        return [
+            Category(code=code, description=desc)
+            for desc, code in self.VOC_CLASSES.items()
+        ]
+
+    @override
+    def __len__(self) -> int:
+        return len(self.images)
+
+    @override
+    def __getitem__(
+        self, index: int
+    ) -> tuple[EvaluationImage, list[ObjectDetectionResult]]:
+        id, img_path = self.images[index]
+        return (EvaluationImage(id=id, content=img_path.read_bytes()), self.results[id])
+
+
+@datasets.register("VOC Train")
+class VOCTrainDataset(VOCDataset):
+    """PascalVOC Train Dataset."""
+
+    _SPLIT = "train"
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "VOC-train"
+
+
+@datasets.register("VOC Validation")
+class VOCValDataset(VOCDataset):
+    """PascalVOC Validation Dataset."""
+
+    _SPLIT = "val"
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "VOC-val"
