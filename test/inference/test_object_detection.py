@@ -10,10 +10,11 @@ from sqlmodel import Session
 from ddmd_demonstrator.augmentations.image import (
     IdentityAugmentation,
 )
-from ddmd_demonstrator.dataset import Coco128Dataset
+from ddmd_demonstrator.dataset import ObjectDetectionDataset
 from ddmd_demonstrator.inference.object_detection import (
     _run_inference_single_augmentation,
     _store_dataset_category_information,
+    _store_dataset_subset_information,
     _store_general_dataset_information,
     _store_image_augmentation_information,
     _store_model_category_information,
@@ -71,7 +72,9 @@ class DummyModel:
         ]
 
 
-def test_ground_truths_stored_only_once(mem_engine: Engine, coco128: Coco128Dataset):
+def test_ground_truths_stored_only_once(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+):
     class YetAnotherIdentityAugmentation(IdentityAugmentation):
         _name = "YetAnotherIdentityAugmentation"
 
@@ -104,7 +107,7 @@ def test_ground_truths_stored_only_once(mem_engine: Engine, coco128: Coco128Data
         assert len(first_qr) == len(second_qr)
 
 
-def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
+def test_idempotence_of_run_once(mem_engine: Engine, coco128: ObjectDetectionDataset):
     with Session(mem_engine) as session:
         model = DummyModel()
         augmentation = IdentityAugmentation(None)
@@ -145,7 +148,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: Coco128Dataset):
         assert len(first_qr) == len(second_qr)
 
 
-def test_add_dataset_info(mem_engine: Engine, coco128: Coco128Dataset):
+def test_add_dataset_info(mem_engine: Engine, coco128: ObjectDetectionDataset):
     with Session(mem_engine) as session:
         assert not get_datasets(session), "new database must be empty"
 
@@ -159,7 +162,9 @@ def test_add_dataset_info(mem_engine: Engine, coco128: Coco128Dataset):
         assert get_datasets(session) == [db_dataset]
 
 
-def test_add_dataset_info_idempotency(mem_engine: Engine, coco128: Coco128Dataset):
+def test_add_dataset_info_idempotency(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+):
     with Session(mem_engine) as session:
         assert not get_datasets(session), "new database must be empty"
 
@@ -178,7 +183,7 @@ def test_add_dataset_info_idempotency(mem_engine: Engine, coco128: Coco128Datase
         )
 
 
-def test_add_dataset_categories(mem_engine: Engine, coco128: Coco128Dataset):
+def test_add_dataset_categories(mem_engine: Engine, coco128: ObjectDetectionDataset):
     with Session(mem_engine) as session:
         db_ds = _store_general_dataset_information(session, coco128)
         assert not get_dataset_categories(session, db_ds), "new database must be empty"
@@ -195,7 +200,7 @@ def test_add_dataset_categories(mem_engine: Engine, coco128: Coco128Dataset):
 
 
 def test_add_dataset_categories_idempotency(
-    mem_engine: Engine, coco128: Coco128Dataset
+    mem_engine: Engine, coco128: ObjectDetectionDataset
 ):
     with Session(mem_engine) as session:
         db_ds = _store_general_dataset_information(session, coco128)
@@ -220,7 +225,9 @@ def test_add_model_categories(mem_engine: Engine):
         db_model = _store_model_information(session, model.get_modelinfo())
         assert not get_model_categories(session, db_model), "new database must be empty"
 
-        db_cats = _store_model_category_information(session, model, db_model)
+        db_cats = _store_model_category_information(
+            session, cast("ObjectDetectionModel", model), db_model
+        )
         assert db_cats
         assert len(db_cats) == len(model.get_categories())
 
@@ -237,13 +244,17 @@ def test_add_model_categories_idempotency(mem_engine: Engine):
         db_model = _store_model_information(session, model.get_modelinfo())
         assert not get_model_categories(session, db_model), "new database must be empty"
 
-        db_cats = _store_model_category_information(session, model, db_model)
+        db_cats = _store_model_category_information(
+            session, cast("ObjectDetectionModel", model), db_model
+        )
         assert len(db_cats) == len(model.get_categories())
         assert len(get_model_categories(session, db_model)) == len(
             model.get_categories()
         )
 
-        db_cats_second = _store_model_category_information(session, model, db_model)
+        db_cats_second = _store_model_category_information(
+            session, cast("ObjectDetectionModel", model), db_model
+        )
         assert len(get_model_categories(session, db_model)) == len(
             model.get_categories()
         )
@@ -326,7 +337,7 @@ def test_add_augmentation_idempotency(mem_engine: Engine):
         assert get_augmentations(session) == [db_aug]
 
 
-def test_store_sample_images(mem_engine: Engine, coco128: Coco128Dataset):
+def test_store_sample_images(mem_engine: Engine, coco128: ObjectDetectionDataset):
     sample_img_cnt = 13
     assert sample_img_cnt < len(coco128)
 
@@ -355,7 +366,9 @@ def test_store_sample_images(mem_engine: Engine, coco128: Coco128Dataset):
             assert isinstance(s.decode(), PILImage)
 
 
-def test_store_sample_images_idempotency(mem_engine: Engine, coco128: Coco128Dataset):
+def test_store_sample_images_idempotency(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+):
     sample_img_cnt = 13
     assert sample_img_cnt < len(coco128)
 
@@ -385,3 +398,60 @@ def test_store_sample_images_idempotency(mem_engine: Engine, coco128: Coco128Dat
         assert len(set(second_sample_ids)) == len(second_sample_ids), (
             "sample `image_id`s must be unique but contain duplicates"
         )
+
+
+def test_store_subset_information(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+) -> None:
+    # make sure the test dataset contains non empty subsets
+    assert coco128.get_subsets()
+    for subset in coco128.get_subsets():
+        assert subset.ids
+
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not db_ds.subsets, "no subsets should exist in the database yet"
+        _store_dataset_subset_information(session, db_dataset=db_ds, dataset=coco128)
+        assert len(db_ds.subsets) == len(coco128.get_subsets())
+
+        subsets_by_name = {s.name: s.ids for s in coco128.get_subsets()}
+        for s in db_ds.subsets:
+            assert s.name in subsets_by_name
+            assert sorted(img.image_id for img in s.images) == sorted(
+                subsets_by_name[s.name]
+            )
+
+
+def test_store_subset_information_idempotency(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+) -> None:
+    # make sure the test dataset contains non empty subsets
+    assert coco128.get_subsets()
+    for subset in coco128.get_subsets():
+        assert subset.ids
+
+    with Session(mem_engine) as session:
+        db_ds = _store_general_dataset_information(session, coco128)
+        assert not db_ds.subsets, "no subsets should exist in the database yet"
+        _store_dataset_subset_information(session, db_dataset=db_ds, dataset=coco128)
+        assert len(db_ds.subsets) == len(coco128.get_subsets())
+
+        _store_dataset_subset_information(session, db_dataset=db_ds, dataset=coco128)
+        assert len(db_ds.subsets) == len(coco128.get_subsets())
+
+
+def test_run_inference_single_stores_subsets(
+    mem_engine: Engine, coco128: ObjectDetectionDataset
+) -> None:
+    with Session(mem_engine) as session:
+        assert not get_datasets(session), "new database must be empty"
+        augmentation = IdentityAugmentation(None)
+        model = DummyModel()
+        _run_inference_single_augmentation(
+            session,
+            dataset=coco128,
+            augmentation=augmentation,
+            model=cast("ObjectDetectionModel", model),
+        )
+
+        assert len(one(get_datasets(session)).subsets) == len(coco128.get_subsets())

@@ -19,6 +19,8 @@ from ddmd_demonstrator.persistance import (
     ObjectDetectionEvalResult as DBResult,
     ObjectDetectionGroundTruth as DBGroundTruth,
     ObjectDetectionRun as DBRun,
+    Subset as DBSubset,
+    SubsetImage as DBSubsetImage,
     get_augmentations,
     get_dataset_categories,
     get_datasets,
@@ -111,12 +113,25 @@ class Evaluator:
         )
 
     def _get_ground_truths_per_image(
-        self, dataset: DBDataset
+        self, dataset: DBDataset, subset: DBSubset | None = None
     ) -> list[_DetectionMetricsTarget]:
         category_code_by_id = {
             cat.id: cat.code for cat in get_dataset_categories(self.session, dataset)
         }
         stmt = select(DBGroundTruth).where(DBGroundTruth.dataset_id == dataset.id)
+
+        if subset is not None:
+            assert dataset.id is not None
+            assert subset.id is not None
+            assert subset.dataset_id == dataset.id
+            subset_image_ids = select(DBSubsetImage.image_id).where(
+                DBSubsetImage.subset_id == subset.id
+            )
+            stmt = stmt.where(
+                DBGroundTruth.image_id.in_(  # type: ignore[attr-defined]
+                    subset_image_ids
+                )
+            )
 
         results_by_img: dict[str, list[DBGroundTruth]] = {}
         for res in self.session.exec(stmt):
@@ -149,6 +164,7 @@ class Evaluator:
     def _get_results_per_image(
         self,
         run: DBRun,
+        subset: DBSubset | None = None,
         label_mapping: Mapping[int, int] | None = None,
     ) -> list[_DetectionMetricsPred]:
         assert run.id is not None
@@ -159,6 +175,16 @@ class Evaluator:
         }
 
         stmt = select(DBResult).where(DBResult.run_id == run.id)
+
+        if subset is not None:
+            assert subset.id is not None
+            assert subset.dataset_id == run.dataset.id
+            subset_image_ids = select(DBSubsetImage.image_id).where(
+                DBSubsetImage.subset_id == subset.id
+            )
+            stmt = stmt.where(
+                DBResult.image_id.in_(subset_image_ids)  # type: ignore[attr-defined]
+            )
 
         results_by_img: dict[str, list[DBResult]] = {}
         for res in self.session.exec(stmt):
@@ -190,7 +216,10 @@ class Evaluator:
         ]
 
     def evaluate(
-        self, run: DBRun, label_mapping: Mapping[int, int] | None = None
+        self,
+        run: DBRun,
+        subset: DBSubset | None = None,
+        label_mapping: Mapping[int, int] | None = None,
     ) -> None:
         """Evaluate a run.
 
@@ -198,27 +227,36 @@ class Evaluator:
 
         Args:
             run: the run to evaluate
+            subset: specific subset to evaluate. If the subset is provided, only this
+                    subset will be evaluated. Otherwise metrics are calculated on the
+                    whole dataset.
             label_mapping: mapping from model labels to dataset labels. If no mapping
                            is provided a default mapping based on category names is
                            performed.
 
         """
-        if run.map50 is not None:
+        if (subset is None and run.map50 is not None) or (
+            subset is not None and subset.map50 is not None
+        ):
             return
 
         if label_mapping is None:
             label_mapping = create_intersection_category_mapping(run.dataset, run.model)
 
         map_ = MeanAveragePrecision(box_format="xywh")
-        preds = self._get_results_per_image(run, label_mapping=label_mapping)
-        targets = self._get_ground_truths_per_image(run.dataset)
+        preds = self._get_results_per_image(
+            run, label_mapping=label_mapping, subset=subset
+        )
+        targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
         metrics = map_.forward(preds=preds, target=targets)
-        run.map50 = metrics["map_50"].item()
+
+        target = subset or run
+        target.map50 = metrics["map_50"].item()
 
         # commit result to database
-        self.session.add(run)
+        self.session.add(target)
         self.session.commit()
-        self.session.refresh(run)
+        self.session.refresh(target)
 
 
 def visualize_parameterized(

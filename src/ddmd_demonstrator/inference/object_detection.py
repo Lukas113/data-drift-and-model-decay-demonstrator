@@ -30,6 +30,8 @@ from ddmd_demonstrator.persistance import (
     ObjectDetectionGroundTruth as DBDetectionGroundTruth,
     ObjectDetectionRun as DBRun,
     SampleImage,
+    Subset as DBSubset,
+    SubsetImage,
     create_db_and_tables,
     get_augmentation,
     get_dataset_categories,
@@ -126,6 +128,30 @@ def _store_model_information(session: Session, model_info: ModelInfo) -> DBModel
         session.refresh(db_mdl)
 
     return db_mdl
+
+
+def _store_dataset_subset_information(
+    session: Session, dataset: ObjectDetectionDataset, db_dataset: DBDataset
+) -> None:
+    assert db_dataset.id is not None
+
+    existing_subset_names = {s.name for s in db_dataset.subsets}
+    for subset in dataset.get_subsets():
+        if subset.name not in existing_subset_names:
+            db_subset = DBSubset(
+                name=subset.name,
+                dataset_id=db_dataset.id,
+            )
+            session.add(db_subset)
+            session.commit()
+            session.refresh(db_subset)
+
+            assert db_subset.id is not None
+
+            for img_id in subset.ids:
+                session.add(SubsetImage(image_id=img_id, subset_id=db_subset.id))
+
+        session.commit()
 
 
 def _store_dataset_category_information(
@@ -292,6 +318,8 @@ def _run_inference_single_augmentation(
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
     _store_sample_images(session, dataset, db_ds, sample_image_count=sample_image_count)
+    _store_dataset_subset_information(session, dataset, db_ds)
+
     db_augment = _store_image_augmentation_information(session, augmentation)
 
     db_model = _store_model_information(session, model.get_modelinfo())
@@ -439,6 +467,10 @@ def run_inference(config: ObjectDetectionConfig) -> None:
         e = Evaluator(session)
         for run in tqdm(e.list_runs(), desc="Evaluation"):
             e.evaluate(run)
+
+            # evaluate subsets
+            for sub in run.dataset.subsets:
+                e.evaluate(run, sub)
 
 
 if __name__ == "__main__":
