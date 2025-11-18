@@ -44,6 +44,7 @@ dev = [
     # Git pre-commit hooks
     "pre-commit >= 3.3.0",
     "hypothesis[numpy]>=6.146.0",
+    "types-requests>=2.32.4.20250913",
 ]
 jupyter = [
     "ipywidgets>=8.1.8",
