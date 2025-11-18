@@ -315,7 +315,7 @@ class Evaluator:
 
         if missing_runs:
             msg = "the following inference runs have to be performed:" + "\n".join(
-                missing_runs
+                map(str, missing_runs)
             )
             raise RuntimeError(msg)
 
@@ -537,7 +537,7 @@ def create_intersection_category_mapping(
     }
 
 
-def _get_ds(dataset_or_subset: DBDataset | DBSubset):
+def _get_ds(dataset_or_subset: DBDataset | DBSubset) -> DBDataset:
     match dataset_or_subset:
         case DBDataset() as dataset:
             return dataset
