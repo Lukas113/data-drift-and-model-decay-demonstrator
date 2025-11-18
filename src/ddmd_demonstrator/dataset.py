@@ -12,7 +12,7 @@ from typing import Any, ClassVar, Final, Literal, NewType, TypedDict, override
 from warnings import warn
 from xml.etree.ElementTree import Element as ET_Element, parse as ET_parse
 
-import requests  # type: ignore[import-untyped]
+import requests
 from PIL import Image
 from serde.toml import from_toml, to_toml
 

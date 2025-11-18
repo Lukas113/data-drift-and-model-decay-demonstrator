@@ -44,7 +44,7 @@ class Model(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     shortname: str
-    longname: str
+    longname: str = Field(unique=True)
 
     runs: list["ObjectDetectionRun"] = Relationship(back_populates="model")
     categories: list[ModelCategory] = Relationship(back_populates="model")
@@ -153,7 +153,7 @@ class Dataset(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     shortname: str
-    longname: str
+    longname: str = Field(unique=True)
 
     runs: list["ObjectDetectionRun"] = Relationship(back_populates="dataset")
     ground_truths: list["ObjectDetectionGroundTruth"] = Relationship(

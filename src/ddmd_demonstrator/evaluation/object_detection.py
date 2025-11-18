@@ -1,8 +1,10 @@
 """Evaluation for object detection."""
 
 from collections.abc import Iterable, Mapping
-from typing import TypedDict
+from itertools import chain, product
+from typing import TypedDict, assert_never
 
+import numpy as np
 import torch
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
@@ -80,9 +82,7 @@ class Evaluator:
         """
         return get_datasets(self.session, name)
 
-    def list_augmentations(
-        self, name: str | None = None
-    ) -> list[DBAugmentation] | DBAugmentation:
+    def list_augmentations(self, name: str | None = None) -> list[DBAugmentation]:
         """List all available augmentations.
 
         Args:
@@ -275,6 +275,195 @@ class Evaluator:
             self.session.refresh(subset_res)
             assert subset_res is not None
 
+    def _check_missing_runs(
+        self,
+        models: list[DBModel],
+        datasets_or_subsets: list[DBDataset | DBSubset],
+        augmentations: list[DBAugmentation],
+    ) -> None:
+        """Helper function to check if inference runs are missing.
+
+        Args:
+            models: list of models to check
+            datasets_or_subsets: list of datasets to check
+            augmentations: list of augmentations to check
+
+        Raises:
+            RuntimeError: if any missing inference runs are detected
+        """
+        missing_runs = set()
+        for model, dataset_or_subset, augmentation in product(
+            models, datasets_or_subsets, augmentations
+        ):
+            dataset = _get_ds(dataset_or_subset)
+            runs = self.list_runs(
+                model=model, dataset=dataset, augmentation=augmentation
+            )
+
+            match runs:
+                case []:
+                    missing_runs.add((model, dataset, augmentation))
+                case [DBRun() as run]:
+                    if isinstance(dataset_or_subset, DBSubset):
+                        self.evaluate(run, dataset_or_subset)
+                    else:
+                        self.evaluate(run)
+
+                case _:
+                    msg = "expected run to be unique but found multiple runs"
+                    raise RuntimeError(msg)
+
+        if missing_runs:
+            msg = "the following inference runs have to be performed:" + "\n".join(
+                map(str, missing_runs)
+            )
+            raise RuntimeError(msg)
+
+    def create_spider_plot(
+        self,
+        models: list[DBModel],
+        source_dataset: DBDataset | DBSubset,
+        target_datasets: list[DBDataset | DBSubset],
+        augmentations: list[DBAugmentation],
+    ) -> tuple[Figure, Axes]:
+        """Create a spider plot to compare the given models.
+
+        Args:
+            models: list of models to compare
+            source_dataset: reference dataset for model decay
+            target_datasets: list of datasets to compare models on
+            augmentations: list of augmentations to use for comparison
+
+        Returns:
+            figure and axes objects
+        """
+        identity = one(self.list_augmentations("Identity"))
+
+        self._check_missing_runs(
+            models, [source_dataset, *target_datasets], augmentations
+        )
+
+        fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+
+        dimensions = [*target_datasets, *augmentations]
+        angles = np.linspace(0, 2 * np.pi, num=len(dimensions), endpoint=False)
+
+        for model in models:
+            baseline = _get_value(
+                one(
+                    self.list_runs(
+                        model=model,
+                        dataset=_get_ds(source_dataset),
+                        augmentation=identity,
+                    )
+                ),
+                source_dataset,
+            )
+            values = [
+                _get_value(
+                    one(
+                        self.list_runs(
+                            model=model, dataset=_get_ds(ds), augmentation=aug
+                        )
+                    ),
+                    ds,
+                )
+                for ds, aug in chain(
+                    [(ds, identity) for ds in target_datasets],
+                    [(source_dataset, a) for a in augmentations],
+                )
+            ]
+            ax.plot(
+                closed(list(angles)),
+                closed([1 - (baseline - val) for val in values]),
+                label=model.longname,
+            )
+
+        ax.set_xticks(angles, labels=[_get_label(dim) for dim in dimensions])
+        ax.set_yticklabels([])
+        ax.legend()
+        fig.tight_layout()
+        return fig, ax
+
+    def create_bar_plot(
+        self,
+        models: list[DBModel],
+        source_dataset: DBDataset | DBSubset,
+        target_datasets: list[DBDataset | DBSubset],
+        augmentations: list[DBAugmentation],
+    ) -> tuple[Figure, Axes]:
+        """Create a bar plot to compare the given models.
+
+        Args:
+            models: list of models to compare
+            source_dataset: reference dataset for model decay
+            target_datasets: list of datasets to compare models on
+            augmentations: list of augmentations to use for comparison
+
+        Returns:
+            figure and axes objects
+        """
+        identity = one(self.list_augmentations("Identity"))
+
+        self._check_missing_runs(
+            models, [source_dataset, *target_datasets], augmentations
+        )
+
+        fig, ax = plt.subplots()
+
+        dimensions = [*target_datasets, *augmentations]
+
+        positions = np.arange(len(dimensions)) * len(models) * 1.1
+        for i, model in enumerate(models):
+            baseline = _get_value(
+                one(
+                    self.list_runs(
+                        model=model,
+                        dataset=_get_ds(source_dataset),
+                        augmentation=identity,
+                    )
+                ),
+                source_dataset,
+            )
+            values = [
+                _get_value(
+                    one(
+                        self.list_runs(
+                            model=model, dataset=_get_ds(ds), augmentation=aug
+                        )
+                    ),
+                    ds,
+                )
+                for ds, aug in chain(
+                    [(ds, identity) for ds in target_datasets],
+                    [(source_dataset, a) for a in augmentations],
+                )
+            ]
+            ax.bar(
+                positions + i,
+                height=[val - baseline for val in values],
+                width=1,
+                label=model.longname,
+            )
+
+        ax.plot(
+            [positions.min() - 1, positions.max() + len(models)],
+            [0, 0],
+            color="black",
+            linestyle="--",
+            linewidth=1,
+        )
+
+        ax.legend()
+        ax.set_xticks(
+            positions + len(models) / 2 - 0.5,
+            labels=[_get_label(dim) for dim in dimensions],
+            rotation=90,
+        )
+        ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+        fig.tight_layout()
+        return fig, ax
+
 
 def visualize_parameterized(
     evaluation_runs: list[DBRun],
@@ -346,3 +535,59 @@ def create_intersection_category_mapping(
         model_category_ids_by_name[name]: dataset_category_ids_by_name[name]
         for name in model_category_ids_by_name
     }
+
+
+def _get_ds(dataset_or_subset: DBDataset | DBSubset) -> DBDataset:
+    match dataset_or_subset:
+        case DBDataset() as dataset:
+            return dataset
+        case DBSubset() as subset:
+            return subset.dataset
+        case _:
+            assert_never(dataset_or_subset)
+
+
+def _get_label(
+    dataset_or_subset_or_augmentation: DBDataset | DBAugmentation | DBSubset,
+) -> str:
+    match dataset_or_subset_or_augmentation:
+        case DBAugmentation() as augmentation:
+            return str(augmentation)
+
+        case DBDataset() as dataset:
+            return dataset.longname
+
+        case DBSubset() as subset:
+            return subset.name
+
+        case _:
+            assert_never(dataset_or_subset_or_augmentation)
+
+
+def _get_value(run: DBRun, dataset_or_subset: DBDataset | DBSubset) -> float:
+    match dataset_or_subset:
+        case DBDataset():
+            if run.map50 is None:
+                msg = f"run `{run}` is not yet evaluated"
+                raise RuntimeError(msg)
+
+            return run.map50
+
+        case DBSubset() as subset:
+            subset_results_by_run_id: dict[int, float] = {
+                res.subset_id: res.map50 for res in run.subset_results
+            }
+            assert subset.id is not None
+            return subset_results_by_run_id[subset.id]
+
+        case _:
+            assert_never(dataset_or_subset)
+
+
+def closed[T](it: list[T]) -> list[T]:
+    """Convert an "open" list to a "closed" list.
+
+    Returns:
+        new list with the first element duplicated to the end
+    """
+    return [*it, it[0]] if len(it) > 0 else []
