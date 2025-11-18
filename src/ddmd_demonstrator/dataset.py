@@ -652,3 +652,33 @@ class LTDDataset(ObjectDetectionDataset):
     ) -> tuple[EvaluationImage, list[ObjectDetectionResult]]:
         id, img_path = self.images[index]
         return (EvaluationImage(id=id, content=img_path.read_bytes()), self.results[id])
+
+
+@datasets.register("LTD Train")
+class LTDTrainDataset(LTDDataset):
+    """LTD Train Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "LTD-train"
+
+
+@datasets.register("LTD Validation")
+class LTDValDataset(LTDDataset):
+    """LTD Validation Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "LTD-val"
+
+
+@datasets.register("LTD Test")
+class LTDTestDataset(LTDDataset):
+    """LTD Test Dataset."""
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "LTD-test"
