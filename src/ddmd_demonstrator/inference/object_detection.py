@@ -20,10 +20,12 @@ from ddmd_demonstrator.dataset import (
     datasets,
 )
 from ddmd_demonstrator.evaluation.object_detection import Evaluator
+from ddmd_demonstrator.label_mapping import get_mapper_name
 from ddmd_demonstrator.persistance import (
     Dataset as DBDataset,
     DatasetCategory as DBDatasetCategory,
     ImageAugmentation as DBImageAugmentation,
+    LabelMapper as DBLabelMapper,
     Model as DBModel,
     ModelCategory as DBModelCategory,
     ObjectDetectionEvalResult as DBDetectionResult,
@@ -36,6 +38,7 @@ from ddmd_demonstrator.persistance import (
     get_augmentation,
     get_dataset_categories,
     get_datasets,
+    get_label_mapper,
     get_model_categories,
     get_models,
     get_object_detection_run,
@@ -197,6 +200,7 @@ def _store_run_information(
     model: DBModel,
     dataset: DBDataset,
     augmentation: DBImageAugmentation,
+    label_mapper_name: str,
 ) -> DBRun:
     assert model.id is not None
     assert dataset.id is not None
@@ -209,8 +213,20 @@ def _store_run_information(
         return existing_run
 
     else:
+        mapper = get_label_mapper(session, label_mapper_name)
+        if mapper is None:
+            mapper = DBLabelMapper(name=label_mapper_name)
+            session.add(mapper)
+            session.commit()
+            session.refresh(mapper)
+
+        assert mapper.id is not None
+
         run = DBRun(
-            model_id=model.id, dataset_id=dataset.id, augmentation_id=augmentation.id
+            model_id=model.id,
+            dataset_id=dataset.id,
+            augmentation_id=augmentation.id,
+            label_mapper_id=mapper.id,
         )
         session.add(run)
         session.commit()
@@ -314,6 +330,8 @@ def _run_inference_single_augmentation(
     augmentation: ImageAugmentation,
     model: ObjectDetectionModel,
     sample_image_count: int = 10,
+    *,
+    label_mapper_name: str,
 ) -> None:
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
@@ -326,7 +344,9 @@ def _run_inference_single_augmentation(
     db_dataset_categories = _store_dataset_category_information(session, dataset, db_ds)
     db_model_categories = _store_model_category_information(session, model, db_model)
 
-    db_run = _store_run_information(session, db_model, db_ds, db_augment)
+    db_run = _store_run_information(
+        session, db_model, db_ds, db_augment, label_mapper_name
+    )
 
     assert db_ds.id is not None
     assert db_model.id is not None
@@ -393,10 +413,17 @@ def run_inference(config: ObjectDetectionConfig) -> None:
         RuntimeError: if models, datasets or augmentations specified in the config
                       can not be found
     """
+    # check datasets are available
+    for dataset_name in config.inference_config.datasets:
+        if dataset_name not in datasets:
+            msg = f"Dataset `{dataset_name}` could not be found in dataset registry"
+            raise RuntimeError(msg)
+
     # check models are available
     for model_cfg in config.inference_config.model_configs:
         try:
-            ObjectDetectionModel(url=model_cfg.url).get_modelinfo()
+            info = ObjectDetectionModel(url=model_cfg.url).get_modelinfo()
+
         except Exception as ex:
             msg = " ".join(
                 [
@@ -406,11 +433,14 @@ def run_inference(config: ObjectDetectionConfig) -> None:
             )
             raise RuntimeError(msg) from ex
 
-    # check datasets are available
-    for dataset_name in config.inference_config.datasets:
-        if dataset_name not in datasets:
-            msg = f"Dataset `{dataset_name}` could not be found in dataset registry"
-            raise RuntimeError(msg)
+        else:
+            # check if label mapping is configured for all datasets
+            for ds_name in config.inference_config.datasets:
+                get_mapper_name(
+                    dataset_name=ds_name,
+                    model_name=info.longname,
+                    mapper_cfgs=config.mapper_configs,
+                )
 
     # check augmentations are available
     for aug_cfg in config.inference_config.augmentation_configs:
@@ -461,6 +491,11 @@ def run_inference(config: ObjectDetectionConfig) -> None:
                 augmentation,
                 model,
                 sample_image_count=config.inference_config.sample_image_count,
+                label_mapper_name=get_mapper_name(
+                    dataset_name=dataset.longname,
+                    model_name=model.get_modelinfo().longname,
+                    mapper_cfgs=config.mapper_configs,
+                ),
             )
 
         # evaluate runs

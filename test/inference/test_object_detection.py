@@ -86,6 +86,7 @@ def test_ground_truths_stored_only_once(
             dataset=coco128,
             model=cast("ObjectDetectionModel", model),
             augmentation=IdentityAugmentation(None),
+            label_mapper_name="mapper-name",
         )
 
         db_dataset = one(get_datasets(session, longname=coco128.longname))
@@ -102,6 +103,7 @@ def test_ground_truths_stored_only_once(
             dataset=coco128,
             model=cast("ObjectDetectionModel", model),
             augmentation=YetAnotherIdentityAugmentation(None),
+            label_mapper_name="mapper-name",
         )
         second_qr = query_detection_ground_truth(session=session, dataset=db_dataset)
         assert len(first_qr) == len(second_qr)
@@ -117,6 +119,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: ObjectDetectionDat
             dataset=coco128,
             model=cast("ObjectDetectionModel", model),
             augmentation=augmentation,
+            label_mapper_name="mapper-name",
         )
 
         db_dataset = one(get_datasets(session, longname=coco128.longname))
@@ -130,6 +133,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: ObjectDetectionDat
             model=db_model,
             dataset=db_dataset,
             augmentation=db_augmentation,
+            label_mapper_name="mapper-name",
         )
 
         first_qr = query_detection_result(session=session, run=db_run)
@@ -142,6 +146,7 @@ def test_idempotence_of_run_once(mem_engine: Engine, coco128: ObjectDetectionDat
             dataset=coco128,
             model=cast("ObjectDetectionModel", model),
             augmentation=augmentation,
+            label_mapper_name="mapper-name",
         )
         second_qr = query_detection_result(session=session, run=db_run)
 
@@ -452,6 +457,7 @@ def test_run_inference_single_stores_subsets(
             dataset=coco128,
             augmentation=augmentation,
             model=cast("ObjectDetectionModel", model),
+            label_mapper_name="mapper-name",
         )
 
         assert len(one(get_datasets(session)).subsets) == len(coco128.get_subsets())

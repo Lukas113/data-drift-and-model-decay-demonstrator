@@ -1,6 +1,6 @@
 """Evaluation for object detection."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from itertools import chain, product
 from typing import TypedDict, assert_never
 
@@ -31,7 +31,7 @@ from ddmd_demonstrator.persistance import (
     get_models,
     get_object_detection_runs,
 )
-from ddmd_demonstrator.utils import sort_and_groupby
+from ddmd_demonstrator.utils import assert_not_none, sort_and_groupby
 
 
 class _DetectionMetricsPred(TypedDict):
@@ -166,13 +166,14 @@ class Evaluator:
         self,
         run: DBRun,
         subset: DBSubset | None = None,
-        label_mapping: Mapping[int, int] | None = None,
     ) -> list[_DetectionMetricsPred]:
         assert run.id is not None
+        mapper = run.label_mapper.get(run.dataset, run.model)
 
-        category_code_by_id = {
-            cat.id: label_mapping[cat.code] if label_mapping is not None else cat.code
+        category_code_by_id: dict[int, int] = {
+            assert_not_none(cat.id): mapped
             for cat in get_model_categories(self.session, run.model)
+            if (mapped := mapper[cat.code]) is not None
         }
 
         stmt = select(DBResult).where(DBResult.run_id == run.id)
@@ -194,7 +195,10 @@ class Evaluator:
 
             # only add "real" ground truths and not the ones that mark
             # the absence of detections in an image
-            if res.category_id is not None:
+            if (
+                res.category_id is not None
+                and category_code_by_id[res.category_id] is not None
+            ):
                 assert res.bbox_x is not None
                 assert res.bbox_y is not None
                 assert res.bbox_w is not None
@@ -208,9 +212,9 @@ class Evaluator:
                 "boxes": Tensor(
                     [(r.bbox_x, r.bbox_y, r.bbox_w, r.bbox_h) for r in res]
                 ),
-                "labels": Tensor([category_code_by_id[r.category_id] for r in res]).to(
-                    torch.int
-                ),
+                "labels": Tensor(
+                    [category_code_by_id[assert_not_none(r.category_id)] for r in res]
+                ).to(torch.int),
                 "scores": Tensor([r.confidence for r in res]),
             }
             for _, res in sorted(results_by_img.items())
@@ -220,7 +224,6 @@ class Evaluator:
         self,
         run: DBRun,
         subset: DBSubset | None = None,
-        label_mapping: Mapping[int, int] | None = None,
     ) -> None:
         """Evaluate a run.
 
@@ -231,9 +234,6 @@ class Evaluator:
             subset: specific subset to evaluate. If the subset is provided, only this
                     subset will be evaluated. Otherwise metrics are calculated on the
                     whole dataset.
-            label_mapping: mapping from model labels to dataset labels. If no mapping
-                           is provided a default mapping based on category names is
-                           performed.
 
         """
         if (subset is None and run.map50 is not None) or (
@@ -242,13 +242,8 @@ class Evaluator:
         ):
             return
 
-        if label_mapping is None:
-            label_mapping = create_intersection_category_mapping(run.dataset, run.model)
-
         map_ = MeanAveragePrecision(box_format="xywh")
-        preds = self._get_results_per_image(
-            run, label_mapping=label_mapping, subset=subset
-        )
+        preds = self._get_results_per_image(run, subset=subset)
         targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
         metrics = map_.forward(preds=preds, target=targets)
         map50 = metrics["map_50"].item()
@@ -510,31 +505,6 @@ def visualize_parameterized(
         fig.tight_layout()
 
         yield (fig, ax)
-
-
-def create_intersection_category_mapping(
-    dataset: DBDataset,
-    model: DBModel,
-) -> dict[int, int]:
-    """Create a mapping between model categories and dataset categories.
-
-    This function creates a simple mapping by mapping the categories based on the
-    name.
-
-    Args:
-        dataset: dataset to get the categories from
-        model: model to get the categories from
-
-    Returns:
-        dictionary mapping model labels to dataset labels
-    """
-    model_category_ids_by_name = {cat.name: cat.code for cat in model.categories}
-    dataset_category_ids_by_name = {cat.name: cat.code for cat in dataset.categories}
-
-    return {
-        model_category_ids_by_name[name]: dataset_category_ids_by_name[name]
-        for name in model_category_ids_by_name
-    }
 
 
 def _get_ds(dataset_or_subset: DBDataset | DBSubset) -> DBDataset:

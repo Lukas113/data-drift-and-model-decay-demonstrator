@@ -8,6 +8,7 @@ from ddmd_demonstrator.persistance import (
     Dataset,
     DatasetCategory,
     ImageAugmentation,
+    LabelMapper,
     Model,
     ObjectDetectionEvalResult,
     ObjectDetectionRun,
@@ -111,10 +112,12 @@ def test_commit_result(mem_engine: Engine):
         aug = ImageAugmentation(
             name="some augmentation", parameter_name="some param", parameter=12.0
         )
+        mapper = LabelMapper(name="some-label-mapper")
 
         sess.add(ds)
         sess.add(model)
         sess.add(aug)
+        sess.add(mapper)
         sess.commit()
 
         sess.refresh(ds)
@@ -135,9 +138,13 @@ def test_commit_result(mem_engine: Engine):
         assert model.id is not None
         assert cat.id is not None
         assert aug.id is not None
+        assert mapper.id is not None
 
         db_run = ObjectDetectionRun(
-            model_id=model.id, dataset_id=ds.id, augmentation_id=aug.id
+            model_id=model.id,
+            dataset_id=ds.id,
+            augmentation_id=aug.id,
+            label_mapper_id=mapper.id,
         )
 
         sess.add(db_run)

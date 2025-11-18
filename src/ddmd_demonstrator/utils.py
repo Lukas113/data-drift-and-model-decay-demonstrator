@@ -64,3 +64,16 @@ def sort_and_groupby[T, T_key: SupportsRichComparison](
     return {
         key: list(values) for key, values in groupby(sorted(iterable, key=key), key=key)
     }
+
+
+def assert_not_none[T](value: T | None, /) -> T:
+    """Assert the given value is not None.
+
+    Args:
+        value: the value to check
+
+    Returns:
+        value if value is not `None`.
+    """
+    assert value is not None
+    return value

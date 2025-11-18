@@ -1,13 +1,25 @@
+mapper_configs = [
+    { model_matches = "Ultralytics yolo.*", dataset_matches = "Coco.*", mapper_name = "identical_name" },
+    { model_matches = "Ultralytics yolo.*", dataset_matches = "LTD", mapper_name = "identical_name_subset" },
+]
+
 [dataset_configs]
 "Coco128 Validation" = { root_path = "data/COCO128/val2017", annotations_path = "data/COCO128/annotations/instances_val2017.json" }
 
 
 [inference_config]
 model_configs = [
+    # YOLO11
     { url = "http://localhost:5000/yolo11n", batchsize = 10 },
     { url = "http://localhost:5000/yolo11s", batchsize = 10 },
+    { url = "http://localhost:5000/yolo11m", batchsize = 10 },
+    { url = "http://localhost:5000/yolo11l", batchsize = 10 },
+
+    # YOLO12
     { url = "http://localhost:5000/yolo12n", batchsize = 10 },
     { url = "http://localhost:5000/yolo12s", batchsize = 10 },
+    { url = "http://localhost:5000/yolo12m", batchsize = 10 },
+    { url = "http://localhost:5000/yolo12l", batchsize = 10 },
 ]
 
 datasets = ["Coco128 Validation"]

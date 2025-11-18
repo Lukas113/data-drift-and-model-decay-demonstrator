@@ -36,11 +36,21 @@ class ObjectDetectionInferenceConfig:
 
 
 @dataclass
+class CategoryMapperConfig:
+    """Configuration for dataset mappers."""
+
+    dataset_matches: str
+    model_matches: str
+    mapper_name: str
+
+
+@dataclass
 class ObjectDetectionConfig:
     """Configuration for object detection."""
 
     dataset_configs: dict[str, Any]
     inference_config: ObjectDetectionInferenceConfig
+    mapper_configs: list[CategoryMapperConfig]
 
     @staticmethod
     def load(filepath: Path | str) -> ObjectDetectionConfig:

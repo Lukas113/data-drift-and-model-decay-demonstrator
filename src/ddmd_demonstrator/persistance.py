@@ -1,5 +1,6 @@
 """Persistance functionality."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from io import BytesIO
 
@@ -11,6 +12,7 @@ from sqlalchemy import Engine
 from sqlmodel import Column, Field, LargeBinary, Relationship, Session, SQLModel, select
 
 from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
+from ddmd_demonstrator.label_mapping import mappers
 
 
 class DatasetCategory(SQLModel, table=True):
@@ -164,6 +166,25 @@ class Dataset(SQLModel, table=True):
     subsets: list[Subset] = Relationship(back_populates="dataset")
 
 
+class LabelMapper(SQLModel, table=True):
+    """Class to store label mapping information to DB."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True)
+
+    def get(self, dataset: Dataset, model: Model) -> Mapping[int, int | None]:
+        """Get the actual mapping.
+
+        Args:
+            dataset: the dataset to map to
+            model: the model to map categories for
+
+        Returns:
+            mapping from model category codes to dataset category codes
+        """
+        return mappers[self.name](dataset, model)
+
+
 class ObjectDetectionRun(SQLModel, table=True):
     """Class to store run information in DB.
 
@@ -182,6 +203,9 @@ class ObjectDetectionRun(SQLModel, table=True):
     augmentation: ImageAugmentation = Relationship(back_populates="runs")
 
     map50: float | None = None
+
+    label_mapper_id: int = Field(foreign_key="labelmapper.id")
+    label_mapper: LabelMapper = Relationship()
 
     results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
     subset_results: list[SubsetResult] = Relationship(back_populates="run")
@@ -413,6 +437,21 @@ def get_model_categories(
 
     result = session.exec(stmt)
     return list(result)
+
+
+def get_label_mapper(session: Session, name: str) -> LabelMapper | None:
+    """Get single label mapper from DB.
+
+    Args:
+        session: DB session
+        name: name of the mapper
+
+    Returns:
+        one single lable mapper or None
+    """
+    stmt = select(LabelMapper).where(LabelMapper.name == name)
+    results: list[LabelMapper] = list(session.exec(stmt))
+    return first(results, None)
 
 
 def get_augmentation(
