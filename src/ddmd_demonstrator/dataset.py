@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from glob import glob
+from itertools import chain
 from pathlib import Path
 from typing import Any, ClassVar, Final, Literal, NewType, TypedDict, override
 from warnings import warn
@@ -14,6 +15,7 @@ from xml.etree.ElementTree import Element as ET_Element, parse as ET_parse
 
 import requests
 from PIL import Image
+from pydantic import BaseModel
 from serde.toml import from_toml, to_toml
 
 from ddmd_demonstrator.registry import Registry
@@ -25,7 +27,6 @@ from ddmd_demonstrator.tasks import (
 )
 
 ObjectID = NewType("ObjectID", str)
-ImageID = NewType("ImageID", ObjectID)
 CategoryID = NewType("CategoryID", str)
 
 
@@ -225,12 +226,12 @@ class CocoDataset(ObjectDetectionDataset):
             )
             for cat in annotations["categories"]
         }
-        self.images: list[tuple[ImageID, Path]] = [
-            (ImageID(ObjectID(str(img["id"]))), root_path / img["file_name"])
+        self.images: list[tuple[ObjectID, Path]] = [
+            (ObjectID(str(img["id"])), root_path / img["file_name"])
             for img in sorted(annotations["images"], key=lambda ann: ann["id"])
         ]
 
-        self.results: dict[ImageID, list[ObjectDetectionResult]] = {
+        self.results: dict[ObjectID, list[ObjectDetectionResult]] = {
             img_id: [] for img_id, _ in self.images
         }
         for ann in annotations["annotations"]:
@@ -240,7 +241,7 @@ class CocoDataset(ObjectDetectionDataset):
                 label=self._categories[CategoryID(str(ann["category_id"]))],
                 bbox=BoundingBox(x=bb[0], y=bb[1], w=bb[2], h=bb[3]),
             )
-            self.results[ImageID(ObjectID(str(ann["image_id"])))].append(res)
+            self.results[ObjectID(str(ann["image_id"]))].append(res)
 
     @override
     def get_subsets(self) -> list[Subset]:
@@ -378,15 +379,15 @@ class VOCDataset(ObjectDetectionDataset):
         split_f = os.path.join(splits_dir, split_file)
         with open(os.path.join(split_f), encoding="utf-8") as f:
             file_names = [x.strip() for x in f.readlines()]
-        self.images: list[tuple[ImageID, Path]] = [
+        self.images: list[tuple[ObjectID, Path]] = [
             (
-                ImageID(ObjectID(file_name)),
+                ObjectID(file_name),
                 Path(os.path.join(images_dir, f"{file_name}.jpg")),
             )
             for file_name in file_names
         ]
-        self.results: dict[ImageID, list[ObjectDetectionResult]] = {
-            ImageID(ObjectID(file_name)): self.get_img_obj_anns(
+        self.results: dict[ObjectID, list[ObjectDetectionResult]] = {
+            ObjectID(file_name): self.get_img_obj_anns(
                 xml=os.path.join(annotations_dir, f"{file_name}.xml")
             )
             for file_name in file_names
@@ -502,13 +503,28 @@ class VOCValDataset(VOCDataset):
 class LTDAnnotation(TypedDict):
     """LTD annotation dict."""
 
-    img_id: str
+    img_id: ObjectID
     img_file: str | Path
     annotations: list[ObjectDetectionResult]
 
 
+class LTDDir(BaseModel):
+    """LTD directory model."""
+
+    dir_name: str
+    path: str | Path
+    split: Literal["train", "val", "test"]
+    month: Literal["unknown", "jan", "feb", "mar", "apr", "aug"]
+
+
+@datasets.register("LTD")
 class LTDDataset(ObjectDetectionDataset):
-    """Long-Term Thermal Imaging Dataset `https://vap.aau.dk/ltd/`."""
+    """Long-Term Thermal Imaging Dataset `https://vap.aau.dk/ltd/`.
+
+    LTD Train, Val & Test Dataset. ust specify `root_path` to where train,
+    val and test dirs live. This provides further possibilities to specify
+    according subsets.
+    """
 
     LTD_CLASSES: ClassVar[dict[int, str]] = {
         0: "person",
@@ -524,16 +540,17 @@ class LTDDataset(ObjectDetectionDataset):
             root_path: dataset root-path (e.g. `testing`)
         """
         super().__init__()
+        self.root_path = root_path
         ltd_annotations = self.ltd_annotations(root_path=root_path)
-        self.images: list[tuple[ImageID, Path]] = [
+        self.images: list[tuple[ObjectID, Path]] = [
             (
-                ImageID(ObjectID(ltd_annotation["img_id"])),
+                ltd_annotation["img_id"],
                 Path(ltd_annotation["img_file"]),
             )
             for ltd_annotation in ltd_annotations
         ]
-        self.results: dict[ImageID, list[ObjectDetectionResult]] = {
-            ImageID(ObjectID(ltd_annotation["img_id"])): ltd_annotation["annotations"]
+        self.results: dict[ObjectID, list[ObjectDetectionResult]] = {
+            ltd_annotation["img_id"]: ltd_annotation["annotations"]
             for ltd_annotation in ltd_annotations
         }
 
@@ -612,7 +629,9 @@ class LTDDataset(ObjectDetectionDataset):
         annotations_files = glob(f"{root_path}/**/**.txt", recursive=True)
         ltd_annotations: list[LTDAnnotation] = []
         for annotations_file in annotations_files:
-            img_id = str(annotations_file).split(os.path.sep)[-1].split(".txt")[0]
+            img_id = ObjectID(
+                str(annotations_file).split(os.path.sep)[-1].split(".txt")[0]
+            )
             img_file = f"{str(annotations_file).split('.txt')[0]}.jpg"
             try:
                 gt = cls.parse_yolo_annotations(
@@ -635,6 +654,99 @@ class LTDDataset(ObjectDetectionDataset):
         assert len(ltd_annotations) > 0
         return ltd_annotations
 
+    @classmethod
+    def ltd_dirs(cls, root_path: str | Path) -> list[LTDDir]:
+        """LTD directories utility function for subset creation.
+
+        Args:
+            root_path: root path of LTD dataset
+
+        Returns:
+            ltd directories
+        """
+        data_dirs = [
+            LTDDir(dir_name="validation", path="", split="val", month="unknown"),
+            LTDDir(dir_name="Aug Month", path="", split="test", month="aug"),
+            LTDDir(dir_name="Apr Month", path="", split="test", month="apr"),
+            LTDDir(dir_name="Jan Month", path="", split="test", month="jan"),
+            LTDDir(dir_name="Feb Day", path="", split="train", month="feb"),
+            LTDDir(dir_name="Feb Week", path="", split="train", month="feb"),
+            LTDDir(dir_name="Feb Month", path="", split="train", month="feb"),
+            LTDDir(dir_name="Mar Week", path="", split="train", month="mar"),
+        ]
+        for d in Path(root_path).rglob("*"):
+            if d.is_dir():
+                for data_dir in data_dirs:
+                    if str(d).endswith(data_dir.dir_name):
+                        data_dir.path = d
+        assert all(data_dir.path != "" for data_dir in data_dirs)
+        return data_dirs
+
+    @override
+    def get_subsets(self) -> list[Subset]:
+        data_dirs = self.ltd_dirs(root_path=self.root_path)
+        train_subset = Subset(
+            "train",
+            [
+                annotation["img_id"]
+                for annotation in chain(
+                    *[
+                        self.ltd_annotations(data_dir.path)
+                        for data_dir in data_dirs
+                        if data_dir.split == "train"
+                    ]
+                )
+            ],
+        )
+        assert train_subset.ids
+
+        test_subset = Subset(
+            "test",
+            [
+                annotation["img_id"]
+                for annotation in chain(
+                    *[
+                        self.ltd_annotations(data_dir.path)
+                        for data_dir in data_dirs
+                        if data_dir.split == "test"
+                    ]
+                )
+            ],
+        )
+        assert test_subset.ids
+
+        winter_subset = Subset(
+            "winter",
+            [
+                annotation["img_id"]
+                for annotation in chain(
+                    *[
+                        self.ltd_annotations(data_dir.path)
+                        for data_dir in data_dirs
+                        if data_dir.month in ["jan", "feb", "mar"]
+                    ]
+                )
+            ],
+        )
+        assert winter_subset.ids
+
+        summer_subset = Subset(
+            "summer",
+            [
+                annotation["img_id"]
+                for annotation in chain(
+                    *[
+                        self.ltd_annotations(data_dir.path)
+                        for data_dir in data_dirs
+                        if data_dir.month in ["apr", "aug"]
+                    ]
+                )
+            ],
+        )
+        assert summer_subset.ids
+
+        return [train_subset, test_subset, winter_subset, summer_subset]
+
     @override
     def get_categories(self) -> list[Category]:
         return [
@@ -653,32 +765,7 @@ class LTDDataset(ObjectDetectionDataset):
         id, img_path = self.images[index]
         return (EvaluationImage(id=id, content=img_path.read_bytes()), self.results[id])
 
-
-@datasets.register("LTD Train")
-class LTDTrainDataset(LTDDataset):
-    """LTD Train Dataset."""
-
     @property
     @override
     def shortname(self) -> str:
-        return "LTD-train"
-
-
-@datasets.register("LTD Validation")
-class LTDValDataset(LTDDataset):
-    """LTD Validation Dataset."""
-
-    @property
-    @override
-    def shortname(self) -> str:
-        return "LTD-val"
-
-
-@datasets.register("LTD Test")
-class LTDTestDataset(LTDDataset):
-    """LTD Test Dataset."""
-
-    @property
-    @override
-    def shortname(self) -> str:
-        return "LTD-test"
+        return "LTD"
