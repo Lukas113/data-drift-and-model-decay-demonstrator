@@ -20,7 +20,10 @@ mypy:
     mypy src
 
 run-ultralytics-minimal:
-    uv run --with-requirements model_adapters/ultralytics_minimal/requirements.txt flask --app model_adapters/ultralytics_minimal/ultralytics_yolo11n run 
+    uv run --with-requirements model_adapters/ultralytics_minimal/requirements.txt flask --app model_adapters/ultralytics_minimal/ultralytics_yolo11n run
 
 run-ultralytics-multi:
-    uv run --with-requirements model_adapters/ultralytics_multi/requirements.txt flask --app model_adapters/ultralytics_multi/ultralytics_multi run 
+    uv run --with-requirements model_adapters/ultralytics_multi/requirements.txt flask --app model_adapters/ultralytics_multi/ultralytics_multi run --port 5002
+
+run-masked-rcnn:
+    uv run --with-requirements model_adapters/ultralytics_minimal/requirements.txt flask --app model_adapters/mask_rcnn/mask_rcnn run --port 5001
