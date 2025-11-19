@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from glob import glob
 from itertools import chain
 from pathlib import Path
-from typing import Any, ClassVar, Final, Literal, NewType, TypedDict, override
+from typing import Any, ClassVar, Final, Literal, NewType, override
 from warnings import warn
 from xml.etree.ElementTree import Element as ET_Element, parse as ET_parse
 
@@ -199,6 +199,14 @@ class DatasetRegistry(Registry[type[DemonstratorDataset[Any, Any]]]):
 
 
 datasets: Final[DatasetRegistry] = DatasetRegistry()
+
+
+class ImageAnnotations(BaseModel):
+    """Image annotations."""
+
+    img_id: ObjectID
+    img_file: str | Path
+    annotations: list[ObjectDetectionResult]
 
 
 class CocoDataset(ObjectDetectionDataset):
@@ -500,14 +508,6 @@ class VOCValDataset(VOCDataset):
         return "VOC-val"
 
 
-class LTDAnnotation(TypedDict):
-    """LTD annotation dict."""
-
-    img_id: ObjectID
-    img_file: str | Path
-    annotations: list[ObjectDetectionResult]
-
-
 class LTDDir(BaseModel):
     """LTD directory model."""
 
@@ -541,16 +541,16 @@ class LTDDataset(ObjectDetectionDataset):
         """
         super().__init__()
         self.root_path = root_path
-        ltd_annotations = self.ltd_annotations(root_path=root_path)
+        ltd_annotations = self.dir_annotations(root_path=root_path)
         self.images: list[tuple[ObjectID, Path]] = [
             (
-                ltd_annotation["img_id"],
-                Path(ltd_annotation["img_file"]),
+                ltd_annotation.img_id,
+                Path(ltd_annotation.img_file),
             )
             for ltd_annotation in ltd_annotations
         ]
         self.results: dict[ObjectID, list[ObjectDetectionResult]] = {
-            ltd_annotation["img_id"]: ltd_annotation["annotations"]
+            ltd_annotation.img_id: ltd_annotation.annotations
             for ltd_annotation in ltd_annotations
         }
 
@@ -617,7 +617,7 @@ class LTDDataset(ObjectDetectionDataset):
         return annotations
 
     @classmethod
-    def ltd_annotations(cls, root_path: str | Path) -> list[LTDAnnotation]:
+    def dir_annotations(cls, root_path: str | Path) -> list[ImageAnnotations]:
         """Gets LTD annotations from `root_path`.
 
         Args:
@@ -627,7 +627,7 @@ class LTDDataset(ObjectDetectionDataset):
             image with according annotations infos
         """
         annotations_files = glob(f"{root_path}/**/**.txt", recursive=True)
-        ltd_annotations: list[LTDAnnotation] = []
+        ltd_annotations: list[ImageAnnotations] = []
         for annotations_file in annotations_files:
             img_id = ObjectID(
                 str(annotations_file).split(os.path.sep)[-1].split(".txt")[0]
@@ -639,7 +639,7 @@ class LTDDataset(ObjectDetectionDataset):
                     img_file=img_file,
                 )
                 ltd_annotations.append(
-                    LTDAnnotation(
+                    ImageAnnotations(
                         img_id=img_id,
                         img_file=img_file,
                         annotations=gt,
@@ -654,12 +654,8 @@ class LTDDataset(ObjectDetectionDataset):
         assert len(ltd_annotations) > 0
         return ltd_annotations
 
-    @classmethod
-    def ltd_dirs(cls, root_path: str | Path) -> list[LTDDir]:
+    def data_dirs(self) -> list[LTDDir]:
         """LTD directories utility function for subset creation.
-
-        Args:
-            root_path: root path of LTD dataset
 
         Returns:
             ltd directories
@@ -674,7 +670,7 @@ class LTDDataset(ObjectDetectionDataset):
             LTDDir(dir_name="Feb Month", path="", split="train", month="feb"),
             LTDDir(dir_name="Mar Week", path="", split="train", month="mar"),
         ]
-        for d in Path(root_path).rglob("*"):
+        for d in Path(self.root_path).rglob("*"):
             if d.is_dir():
                 for data_dir in data_dirs:
                     if str(d).endswith(data_dir.dir_name):
@@ -684,14 +680,14 @@ class LTDDataset(ObjectDetectionDataset):
 
     @override
     def get_subsets(self) -> list[Subset]:
-        data_dirs = self.ltd_dirs(root_path=self.root_path)
+        data_dirs = self.data_dirs()
         train_subset = Subset(
             "train",
             [
-                annotation["img_id"]
+                annotation.img_id
                 for annotation in chain(
                     *[
-                        self.ltd_annotations(data_dir.path)
+                        self.dir_annotations(data_dir.path)
                         for data_dir in data_dirs
                         if data_dir.split == "train"
                     ]
@@ -703,10 +699,10 @@ class LTDDataset(ObjectDetectionDataset):
         test_subset = Subset(
             "test",
             [
-                annotation["img_id"]
+                annotation.img_id
                 for annotation in chain(
                     *[
-                        self.ltd_annotations(data_dir.path)
+                        self.dir_annotations(data_dir.path)
                         for data_dir in data_dirs
                         if data_dir.split == "test"
                     ]
@@ -718,10 +714,10 @@ class LTDDataset(ObjectDetectionDataset):
         winter_subset = Subset(
             "winter",
             [
-                annotation["img_id"]
+                annotation.img_id
                 for annotation in chain(
                     *[
-                        self.ltd_annotations(data_dir.path)
+                        self.dir_annotations(data_dir.path)
                         for data_dir in data_dirs
                         if data_dir.month in ["jan", "feb"]
                     ]
@@ -733,10 +729,10 @@ class LTDDataset(ObjectDetectionDataset):
         spring_subset = Subset(
             "spring",
             [
-                annotation["img_id"]
+                annotation.img_id
                 for annotation in chain(
                     *[
-                        self.ltd_annotations(data_dir.path)
+                        self.dir_annotations(data_dir.path)
                         for data_dir in data_dirs
                         if data_dir.month in ["mar", "apr"]
                     ]
@@ -748,10 +744,10 @@ class LTDDataset(ObjectDetectionDataset):
         summer_subset = Subset(
             "spring",
             [
-                annotation["img_id"]
+                annotation.img_id
                 for annotation in chain(
                     *[
-                        self.ltd_annotations(data_dir.path)
+                        self.dir_annotations(data_dir.path)
                         for data_dir in data_dirs
                         if data_dir.month in ["aug"]
                     ]
@@ -784,3 +780,132 @@ class LTDDataset(ObjectDetectionDataset):
     @override
     def shortname(self) -> str:
         return "LTD"
+
+
+@datasets.register("Gstaad")
+class Gstaad(ObjectDetectionDataset):
+    """Gstaad airport dataset."""
+
+    GSTAAD_CLASSES: ClassVar[dict[str, int]] = {
+        "person": 0,
+        "car": 1,
+        "airplane": 2,
+        "helicopter": 3,
+    }
+
+    def __init__(
+        self,
+        root_path: str | Path,
+        annotations_path: str | Path,
+    ) -> None:
+        """Create a new dataset instance.
+
+        Args:
+            root_path: dataset root-path where the images are located
+            annotations_path: annotations json
+        """
+        super().__init__()
+        self.root_path = root_path
+        self.annotations_path = annotations_path
+        gstaad_annotations = self.annotations()
+        self.images: list[tuple[ObjectID, Path]] = [
+            (
+                gstaad_annotation.img_id,
+                Path(gstaad_annotation.img_file),
+            )
+            for gstaad_annotation in gstaad_annotations
+        ]
+        self.results: dict[ObjectID, list[ObjectDetectionResult]] = {
+            gstaad_annotation.img_id: gstaad_annotation.annotations
+            for gstaad_annotation in gstaad_annotations
+        }
+
+    def annotations(
+        self,
+    ) -> list[ImageAnnotations]:
+        """Extracts image annotations from `annotations_path` json.
+
+        Returns:
+            image annotations of dataset
+        """
+        dataset_annotations: list[ImageAnnotations] = []
+        annotations = json.loads(
+            Path(self.annotations_path).read_text(encoding="utf-8")
+        )
+        for img_annotations in annotations:
+            dataset_annotations.append(
+                self.extract_annotations(annotations=img_annotations)
+            )
+        return dataset_annotations
+
+    def extract_annotations(
+        self,
+        annotations: dict[str, Any],
+    ) -> ImageAnnotations:
+        """Extracts image annotations from `annotations` dict.
+
+        Args:
+            annotations: annotations dict
+
+        Returns:
+            extracted image annotations.
+        """
+        img_filename: str = annotations["data"]["image"].split("/")[-1]
+        img_id = ObjectID(img_filename.split(".jpg")[0])
+        img_file = Path(os.path.join(self.root_path, img_filename))
+        assert len(annotations["annotations"]) == 1
+        img_objects_annotations: list[dict[str, Any]] = annotations["annotations"][0][
+            "result"
+        ]
+        odrs: list[ObjectDetectionResult] = []
+        for img_object in img_objects_annotations:
+            bbox_info = img_object["value"]
+            if not all(
+                k in bbox_info for k in ["x", "y", "width", "height", "rectanglelabels"]
+            ):
+                continue
+            categories = bbox_info["rectanglelabels"]
+            assert len(categories) == 1
+            category_str = categories[0]
+            odrs.append(
+                ObjectDetectionResult(
+                    confidence="groundtruth",
+                    label=Category(
+                        code=self.GSTAAD_CLASSES[category_str], description=category_str
+                    ),
+                    bbox=BoundingBox(
+                        x=float(bbox_info["x"]),
+                        y=float(bbox_info["y"]),
+                        w=float(bbox_info["width"]),
+                        h=float(bbox_info["height"]),
+                    ),
+                )
+            )
+        return ImageAnnotations(
+            img_id=img_id,
+            img_file=img_file,
+            annotations=odrs,
+        )
+
+    @override
+    def get_categories(self) -> list[Category]:
+        return [
+            Category(code=code, description=desc)
+            for desc, code in self.GSTAAD_CLASSES.items()
+        ]
+
+    @override
+    def __len__(self) -> int:
+        return len(self.images)
+
+    @override
+    def __getitem__(
+        self, index: int
+    ) -> tuple[EvaluationImage, list[ObjectDetectionResult]]:
+        id, img_path = self.images[index]
+        return (EvaluationImage(id=id, content=img_path.read_bytes()), self.results[id])
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "Gstaad-airport"
