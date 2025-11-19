@@ -853,13 +853,14 @@ class Gstaad(ObjectDetectionDataset):
         img_filename: str = annotations["data"]["image"].split("/")[-1]
         img_id = ObjectID(img_filename.split(".jpg")[0])
         img_file = Path(os.path.join(self.root_path, img_filename))
+        img = Image.open(img_file)  # img-load getitem may be preferred if set is larger
         assert len(annotations["annotations"]) == 1
         img_objects_annotations: list[dict[str, Any]] = annotations["annotations"][0][
             "result"
         ]
         odrs: list[ObjectDetectionResult] = []
         for img_object in img_objects_annotations:
-            bbox_info = img_object["value"]
+            bbox_info = img_object["value"]  # coordinates are in [0-100] in % json
             if not all(
                 k in bbox_info for k in ["x", "y", "width", "height", "rectanglelabels"]
             ):
@@ -874,10 +875,10 @@ class Gstaad(ObjectDetectionDataset):
                         code=self.GSTAAD_CLASSES[category_str], description=category_str
                     ),
                     bbox=BoundingBox(
-                        x=float(bbox_info["x"]),
-                        y=float(bbox_info["y"]),
-                        w=float(bbox_info["width"]),
-                        h=float(bbox_info["height"]),
+                        x=float(bbox_info["x"]) * img.width / 100,
+                        y=float(bbox_info["y"]) * img.height / 100,
+                        w=float(bbox_info["width"]) * img.width / 100,
+                        h=float(bbox_info["height"]) * img.height / 100,
                     ),
                 )
             )
