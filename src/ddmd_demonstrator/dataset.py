@@ -496,6 +496,18 @@ class VOCTrainDataset(VOCDataset):
         return "VOC-train"
 
 
+@datasets.register("VOC TrainVal")
+class VOCTrainValDataset(VOCDataset):
+    """PascalVOC Train Dataset."""
+
+    _SPLIT = "trainval"
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "VOC-trainval"
+
+
 @datasets.register("VOC Validation")
 class VOCValDataset(VOCDataset):
     """PascalVOC Validation Dataset."""
@@ -521,7 +533,7 @@ class LTDDir(BaseModel):
 class LTDDataset(ObjectDetectionDataset):
     """Long-Term Thermal Imaging Dataset `https://vap.aau.dk/ltd/`.
 
-    LTD Train, Val & Test Dataset. ust specify `root_path` to where train,
+    LTD Train, Val & Test Dataset. Just specify `root_path` to where train,
     val and test dirs live. This provides further possibilities to specify
     according subsets.
     """
