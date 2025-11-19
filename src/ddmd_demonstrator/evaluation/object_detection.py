@@ -254,7 +254,7 @@ class Evaluator:
             assert len(preds) == len(targets)
             preds_sample, targets_sample = unzip(
                 rng.choice(
-                    list(zip(preds, targets, strict=True)),
+                    list(zip(preds, targets, strict=True)),  # type: ignore[arg-type]
                     size=len(preds),
                     replace=True,
                 )
