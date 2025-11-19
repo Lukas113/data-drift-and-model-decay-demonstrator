@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import sys
+import os
+import signal
 from base64 import b64decode
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
@@ -52,7 +53,7 @@ def get_model(name: str) -> YOLO:
 
 
 @app.route("/<string:model_name>/info")
-def info(model_name: str):
+def info(model_name: str) -> dict[str, str]:
     # get the model just to create a crash in case the model is not valid
     get_model(model_name)
 
@@ -62,7 +63,7 @@ def info(model_name: str):
 @app.route("/<string:model_name>/categories")
 def categories(model_name: str) -> list[dict[str, Any]]:
     model = get_model(model_name)
-    results: Results = model([Image.new(size=(100, 100), mode="RGB")])
+    results: list[Results] = model([Image.new(size=(100, 100), mode="RGB")])
     return [
         Category(code=code, description=name).model_dump()
         for code, name in results[0].names.items()
@@ -79,18 +80,27 @@ def run(model_name: str) -> list[list[dict[str, Any]]]:
 
     # run inference on images
     model = get_model(model_name)
-    results = model(images)
+    results = model(images, batch=len(images))
 
     # postprocess results
     return [convert_result(res) for res in results]
 
 
 @app.route("/<string:model_name>/shutdown", methods=["GET", "POST"])
-def shutdown(_model_name: str):
+def shutdown(model_name: str) -> str:
     if request.method == "GET":
         return "use post request to shutdown server instance"
 
-    sys.exit()
+    if models:
+        try:
+            del models[model_name]
+        except KeyError:
+            return f"model {model_name} was not loaded"
+        else:
+            return f"model {model_name} deleted"
+    else:
+        os.kill(os.getpid(), signal.SIGINT)
+        return "shutting down"
 
 
 def decode_image(base64_data: str) -> PILImage:

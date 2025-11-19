@@ -2,8 +2,9 @@ import os
 import signal
 from base64 import b64decode
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 
+from calflops import calculate_flops
 from flask import Flask, request
 from PIL import Image
 from PIL.Image import Image as PILImage
@@ -16,13 +17,17 @@ model = YOLO("yolo11n.pt")
 
 
 @app.route("/info")
-def info():
-    return {"shortname": "YOLO11n", "longname": "Ultralytics YOLO11n"}
+def info() -> dict[str, str]:
+    return {
+        "shortname": "YOLO11n",
+        "longname": "Ultralytics YOLO11n",
+        "compute": calculate_flops(model=model.train(), input_shape=(1, 3, 1024, 1024)),
+    }
 
 
 @app.route("/categories")
 def categories() -> list[dict[str, Any]]:
-    results: Results = model([Image.new(size=(100, 100), mode="RGB")])
+    results: Results = cast("Results", model([Image.new(size=(100, 100), mode="RGB")]))
     return [
         {
             "code": code,
@@ -33,7 +38,7 @@ def categories() -> list[dict[str, Any]]:
 
 
 @app.route("/run", methods=["POST"])
-def run():
+def run() -> list[list[dict[str, Any]]]:
     request_data = request.json
     assert request_data is not None
 
@@ -48,7 +53,7 @@ def run():
 
 
 @app.route("/shutdown", methods=["GET", "POST"])
-def shutdown():
+def shutdown() -> str:
     if request.method == "GET":
         return "use post request to shutdown server instance"
 

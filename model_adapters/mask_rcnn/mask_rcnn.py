@@ -21,7 +21,7 @@ preprocess = weights.transforms()
 model = maskrcnn_resnet50_fpn_v2(weights=weights).eval().to(device=device)
 categories_torch = weights.meta["categories"]
 categories_ignore = ["N/A", "__background__"]
-categories_mapper = dict(
+categories_mapper: dict[int, dict[str, Any]] = dict(
     zip(range(len(categories_torch)), categories_torch, strict=True)
 )
 categories_filtered_list = [
