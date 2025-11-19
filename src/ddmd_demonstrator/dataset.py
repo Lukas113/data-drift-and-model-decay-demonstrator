@@ -723,29 +723,44 @@ class LTDDataset(ObjectDetectionDataset):
                     *[
                         self.ltd_annotations(data_dir.path)
                         for data_dir in data_dirs
-                        if data_dir.month in ["jan", "feb", "mar"]
+                        if data_dir.month in ["jan", "feb"]
                     ]
                 )
             ],
         )
         assert winter_subset.ids
 
-        summer_subset = Subset(
-            "summer",
+        spring_subset = Subset(
+            "spring",
             [
                 annotation["img_id"]
                 for annotation in chain(
                     *[
                         self.ltd_annotations(data_dir.path)
                         for data_dir in data_dirs
-                        if data_dir.month in ["apr", "aug"]
+                        if data_dir.month in ["mar", "apr"]
+                    ]
+                )
+            ],
+        )
+        assert spring_subset.ids
+
+        summer_subset = Subset(
+            "spring",
+            [
+                annotation["img_id"]
+                for annotation in chain(
+                    *[
+                        self.ltd_annotations(data_dir.path)
+                        for data_dir in data_dirs
+                        if data_dir.month in ["aug"]
                     ]
                 )
             ],
         )
         assert summer_subset.ids
 
-        return [train_subset, test_subset, winter_subset, summer_subset]
+        return [train_subset, test_subset, winter_subset, spring_subset, summer_subset]
 
     @override
     def get_categories(self) -> list[Category]:
