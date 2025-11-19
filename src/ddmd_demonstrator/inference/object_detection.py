@@ -376,7 +376,7 @@ def _run_inference_single_augmentation(
         ),
         total=ceil(len(dataset) / model.batchsize),
         desc=f"model={db_model.shortname}, dataset={dataset.shortname}, augmentation={
-            augmentation.get_name()
+            augmentation
         }",
     ):
         assert image_batch, "no images in batch"

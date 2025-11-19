@@ -9,7 +9,7 @@ import torch
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from more_itertools import one
+from more_itertools import one, unzip
 from sqlmodel import Session, select
 from torch import Tensor
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
@@ -236,20 +236,42 @@ class Evaluator:
                     whole dataset.
 
         """
-        if (subset is None and run.map50 is not None) or (
+        if (subset is None and run.map50_mean is not None) or (
             subset is not None
             and subset.id in {r.subset_id for r in run.subset_results}
         ):
             return
 
-        map_ = MeanAveragePrecision(box_format="xywh")
         preds = self._get_results_per_image(run, subset=subset)
         targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
-        metrics = map_.forward(preds=preds, target=targets)
-        map50 = metrics["map_50"].item()
+
+        map_ = MeanAveragePrecision(box_format="xywh")
+        rng = np.random.default_rng(seed=0xC0FFEE)
+
+        # bootstrapping
+        results: list[float] = []
+        for _ in range(100):
+            assert len(preds) == len(targets)
+            preds_sample, targets_sample = unzip(
+                rng.choice(
+                    list(zip(preds, targets, strict=True)),
+                    size=len(preds),
+                    replace=True,
+                )
+            )
+
+            metrics = map_.forward(
+                preds=list(preds_sample), target=list(targets_sample)
+            )
+            map50 = metrics["map_50"].item()
+            results.append(map50)
+
+        map50_mean = float(np.mean(results))
+        map50_std = float(np.std(results))
 
         if subset is None:
-            run.map50 = map50
+            run.map50_mean = map50_mean
+            run.map50_std = map50_std
 
             # commit result to database
             self.session.add(run)
@@ -262,7 +284,8 @@ class Evaluator:
             subset_res = DBSubsetResult(
                 run_id=run.id,
                 subset_id=subset.id,
-                map50=map50,
+                map50_mean=map50_mean,
+                map50_std=map50_std,
             )
 
             self.session.add(subset_res)
@@ -286,7 +309,7 @@ class Evaluator:
         Raises:
             RuntimeError: if any missing inference runs are detected
         """
-        missing_runs = set()
+        missing_runs: set[tuple[str, str, str]] = set()
         for model, dataset_or_subset, augmentation in product(
             models, datasets_or_subsets, augmentations
         ):
@@ -297,7 +320,10 @@ class Evaluator:
 
             match runs:
                 case []:
-                    missing_runs.add((model, dataset, augmentation))
+                    missing_runs.add(
+                        (model.longname, dataset.longname, augmentation.name)
+                    )
+
                 case [DBRun() as run]:
                     if isinstance(dataset_or_subset, DBSubset):
                         self.evaluate(run, dataset_or_subset)
@@ -344,7 +370,7 @@ class Evaluator:
         angles = np.linspace(0, 2 * np.pi, num=len(dimensions), endpoint=False)
 
         for model in models:
-            baseline = _get_value(
+            baseline_mean, _std = _get_value(
                 one(
                     self.list_runs(
                         model=model,
@@ -370,7 +396,7 @@ class Evaluator:
             ]
             ax.plot(
                 closed(list(angles)),
-                closed([1 - (baseline - val) for val in values]),
+                closed([1 - (baseline_mean - mean) for mean, _std in values]),
                 label=model.longname,
             )
 
@@ -410,7 +436,7 @@ class Evaluator:
 
         positions = np.arange(len(dimensions)) * len(models) * 1.1
         for i, model in enumerate(models):
-            baseline = _get_value(
+            baseline_mean, baseline_std = _get_value(
                 one(
                     self.list_runs(
                         model=model,
@@ -434,9 +460,12 @@ class Evaluator:
                     [(source_dataset, a) for a in augmentations],
                 )
             ]
+
             ax.bar(
                 positions + i,
-                height=[val - baseline for val in values],
+                height=[mean - baseline_mean for mean, _std in values],
+                yerr=[max(baseline_std, std) for _mean, std in values],
+                error_kw={"capsize": 7},
                 width=1,
                 label=model.longname,
             )
@@ -489,12 +518,19 @@ def visualize_parameterized(
         for name, model_results in sort_and_groupby(
             res, key=lambda run: run.model.longname
         ).items():
+            sorted_model_results = sorted(
+                model_results,
+                key=lambda r: assert_not_none(r.augmentation.parameter),
+            )
             ax.plot(
-                [r.augmentation.parameter or float("nan") for r in model_results],
                 [
-                    (r.map50 or float("nan"))
-                    - (baselines_by_model_name[name].map50 or float("nan"))
-                    for r in model_results
+                    r.augmentation.parameter or float("nan")
+                    for r in sorted_model_results
+                ],
+                [
+                    (r.map50_mean or float("nan"))
+                    - (baselines_by_model_name[name].map50_mean or float("nan"))
+                    for r in sorted_model_results
                 ],
                 label=name,
             )
@@ -534,18 +570,21 @@ def _get_label(
             assert_never(dataset_or_subset_or_augmentation)
 
 
-def _get_value(run: DBRun, dataset_or_subset: DBDataset | DBSubset) -> float:
+def _get_value(
+    run: DBRun, dataset_or_subset: DBDataset | DBSubset
+) -> tuple[float, float]:
     match dataset_or_subset:
         case DBDataset():
-            if run.map50 is None:
+            if run.map50_mean is None or run.map50_std is None:
                 msg = f"run `{run}` is not yet evaluated"
                 raise RuntimeError(msg)
 
-            return run.map50
+            return run.map50_mean, run.map50_std
 
         case DBSubset() as subset:
-            subset_results_by_run_id: dict[int, float] = {
-                res.subset_id: res.map50 for res in run.subset_results
+            subset_results_by_run_id: dict[int, tuple[float, float]] = {
+                res.subset_id: (res.map50_mean, res.map50_std)
+                for res in run.subset_results
             }
             assert subset.id is not None
             return subset_results_by_run_id[subset.id]

@@ -127,3 +127,7 @@ class ObjectDetectionModel:
         adapter = TypeAdapter(list[list[ObjectDetectionResult]])
         result = adapter.validate_python(response.json())
         return result
+
+    def shutdown(self) -> None:
+        """Shut down the inference instance."""
+        httpx.post(self.url + "/shutdown")

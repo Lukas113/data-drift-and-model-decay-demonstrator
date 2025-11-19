@@ -147,7 +147,8 @@ class SubsetResult(SQLModel, table=True):
     run_id: int = Field(foreign_key="objectdetectionrun.id")
     run: "ObjectDetectionRun" = Relationship(back_populates="subset_results")
 
-    map50: float
+    map50_mean: float
+    map50_std: float
 
 
 class Dataset(SQLModel, table=True):
@@ -202,7 +203,8 @@ class ObjectDetectionRun(SQLModel, table=True):
     augmentation_id: int = Field(foreign_key="imageaugmentation.id")
     augmentation: ImageAugmentation = Relationship(back_populates="runs")
 
-    map50: float | None = None
+    map50_mean: float | None = None
+    map50_std: float | None = None
 
     label_mapper_id: int = Field(foreign_key="labelmapper.id")
     label_mapper: LabelMapper = Relationship()

@@ -98,6 +98,13 @@ class ImageAugmentation(ABC):
             augmented.save(buffer, format="png")
             return image.model_copy(update={"content": buffer.getvalue()})
 
+    def __str__(self) -> str:
+        return (
+            f"{self.get_name()} ({self.parameter_name}={self.parameter})"
+            if self.parameter is not None
+            else self.get_name()
+        )
+
 
 class ImageAugmentationRegistry(Registry[type[ImageAugmentation]]):
     """Registry for image augmentations."""
