@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from itertools import chain, product
+from multiprocessing import Pool
 from typing import TypedDict, assert_never
 
 import numpy as np
@@ -35,14 +36,14 @@ from ddmd_demonstrator.utils import assert_not_none, sort_and_groupby
 
 
 class _DetectionMetricsPred(TypedDict):
-    boxes: Tensor
-    scores: Tensor
-    labels: Tensor
+    boxes: list[tuple[float, float, float, float]]
+    scores: list[float]
+    labels: list[int]
 
 
 class _DetectionMetricsTarget(TypedDict):
-    boxes: Tensor
-    labels: Tensor
+    boxes: list[tuple[float, float, float, float]]
+    labels: list[int]
 
 
 class Evaluator:
@@ -152,12 +153,16 @@ class Evaluator:
 
         return [
             {
-                "boxes": Tensor(
-                    [(r.bbox_x, r.bbox_y, r.bbox_w, r.bbox_h) for r in res]
-                ),
-                "labels": Tensor([category_code_by_id[r.category_id] for r in res]).to(
-                    torch.int
-                ),
+                "boxes": [
+                    (
+                        assert_not_none(r.bbox_x),
+                        assert_not_none(r.bbox_y),
+                        assert_not_none(r.bbox_w),
+                        assert_not_none(r.bbox_h),
+                    )
+                    for r in res
+                ],
+                "labels": ([category_code_by_id[r.category_id] for r in res]),
             }
             for _, res in sorted(results_by_img.items())
         ]
@@ -173,7 +178,7 @@ class Evaluator:
         category_code_by_id: dict[int, int] = {
             assert_not_none(cat.id): mapped
             for cat in get_model_categories(self.session, run.model)
-            if (mapped := mapper[cat.code]) is not None
+            if cat.code in mapper and (mapped := mapper[cat.code]) is not None
         }
 
         stmt = select(DBResult).where(DBResult.run_id == run.id)
@@ -197,6 +202,7 @@ class Evaluator:
             # the absence of detections in an image
             if (
                 res.category_id is not None
+                and res.category_id in category_code_by_id
                 and category_code_by_id[res.category_id] is not None
             ):
                 assert res.bbox_x is not None
@@ -209,13 +215,21 @@ class Evaluator:
 
         return [
             {
-                "boxes": Tensor(
-                    [(r.bbox_x, r.bbox_y, r.bbox_w, r.bbox_h) for r in res]
+                "boxes": (
+                    [
+                        (
+                            assert_not_none(r.bbox_x),
+                            assert_not_none(r.bbox_y),
+                            assert_not_none(r.bbox_w),
+                            assert_not_none(r.bbox_h),
+                        )
+                        for r in res
+                    ]
                 ),
-                "labels": Tensor(
+                "labels": (
                     [category_code_by_id[assert_not_none(r.category_id)] for r in res]
-                ).to(torch.int),
-                "scores": Tensor([r.confidence for r in res]),
+                ),
+                "scores": ([assert_not_none(r.confidence) for r in res]),
             }
             for _, res in sorted(results_by_img.items())
         ]
@@ -224,6 +238,9 @@ class Evaluator:
         self,
         run: DBRun,
         subset: DBSubset | None = None,
+        *,
+        bootstrapping_samples: int = 100,
+        force: bool = False,
     ) -> None:
         """Evaluate a run.
 
@@ -234,37 +251,34 @@ class Evaluator:
             subset: specific subset to evaluate. If the subset is provided, only this
                     subset will be evaluated. Otherwise metrics are calculated on the
                     whole dataset.
-
+            bootstrapping_samples: nuber of bootstrapping iterations
+            force: reevaluate already computed results
         """
-        if (subset is None and run.map50_mean is not None) or (
-            subset is not None
-            and subset.id in {r.subset_id for r in run.subset_results}
+        if not force and (
+            (subset is None and run.map50_mean is not None)
+            or (
+                subset is not None
+                and subset.id in {r.subset_id for r in run.subset_results}
+            )
         ):
             return
 
         preds = self._get_results_per_image(run, subset=subset)
         targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
 
-        map_ = MeanAveragePrecision(box_format="xywh")
-        rng = np.random.default_rng(seed=0xC0FFEE)
-
         # bootstrapping
-        results: list[float] = []
-        for _ in range(100):
-            assert len(preds) == len(targets)
-            preds_sample, targets_sample = unzip(
-                rng.choice(
-                    list(zip(preds, targets, strict=True)),  # type: ignore[arg-type]
-                    size=len(preds),
-                    replace=True,
+        with Pool() as pool:
+            results = list(
+                pool.starmap(
+                    _bootstrap_eval,
+                    zip(
+                        [preds] * bootstrapping_samples,
+                        [targets] * bootstrapping_samples,
+                        range(bootstrapping_samples),
+                        strict=True,
+                    ),
                 )
             )
-
-            metrics = map_.forward(
-                preds=list(preds_sample), target=list(targets_sample)
-            )
-            map50 = metrics["map_50"].item()
-            results.append(map50)
 
         map50_mean = float(np.mean(results))
         map50_std = float(np.std(results))
@@ -600,3 +614,46 @@ def closed[T](it: list[T]) -> list[T]:
         new list with the first element duplicated to the end
     """
     return [*it, it[0]] if len(it) > 0 else []
+
+
+def _bootstrap_eval(
+    preds: list[_DetectionMetricsPred],
+    targets: list[_DetectionMetricsTarget],
+    seed: int,
+) -> float:
+    map_ = MeanAveragePrecision(
+        box_format="xywh",
+        backend="faster_coco_eval",
+    )
+    map_.warn_on_many_detections = False
+
+    rng = np.random.default_rng(seed=seed)
+
+    preds_tensor = [
+        {
+            "boxes": Tensor(p["boxes"]),
+            "labels": Tensor(p["labels"]).to(torch.int),
+            "scores": Tensor(p["scores"]),
+        }
+        for p in preds
+    ]
+    targets_tensor = [
+        {"boxes": Tensor(t["boxes"]), "labels": Tensor(t["labels"]).to(torch.int)}
+        for t in targets
+    ]
+
+    elems = list(zip(preds_tensor, targets_tensor, strict=True))
+
+    assert len(preds) == len(targets)
+    preds_sample, targets_sample = unzip(
+        rng.choice(
+            elems,  # type: ignore[arg-type]
+            size=len(preds),
+            replace=True,
+        )
+    )
+
+    metrics = map_.forward(preds=list(preds_sample), target=list(targets_sample))
+    result = metrics["map_50"].item()
+    assert 0 <= result <= 1.0
+    return result

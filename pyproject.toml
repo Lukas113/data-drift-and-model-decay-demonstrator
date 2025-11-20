@@ -8,6 +8,7 @@ dynamic = ["version"]
 dependencies = [
     "alembic>=1.17.1",
     "fastapi>=0.121.0",
+    "faster-coco-eval>=1.7.0",
     "httpx>=0.28.1",
     "matplotlib>=3.10.7",
     "more-itertools>=10.8.0",
@@ -19,7 +20,7 @@ dependencies = [
     "sqlalchemy>=2.0.44",
     "sqlmodel>=0.0.27",
     "torch>=2.9.1",
-    "torchmetrics>=1.0.3",
+    "torchmetrics>=1.8.2",
     "torchvision>=0.24.1",
     "tqdm>=4.67.1",
 ]
@@ -268,16 +269,6 @@ parentdir_prefix = "ddmd_demonstrator-"
 required-environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu" }]
-torchvision = [{ index = "pytorch-cpu" }]
-torchmetrics = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [tool.ty.src]
 include = ["src"]
