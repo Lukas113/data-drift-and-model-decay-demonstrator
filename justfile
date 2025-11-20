@@ -10,8 +10,8 @@ check: test lint
 test:
     pytest
 
-run:
-    uv run src/ddmd_demonstrator/inference/object_detection.py
+run config:
+    uv run src/ddmd_demonstrator/inference/object_detection.py --config {{config}}
 
 upgrade-database:
     alembic upgrade head
