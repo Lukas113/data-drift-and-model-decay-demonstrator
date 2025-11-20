@@ -1,0 +1,63 @@
+mapper_configs = [
+    { model_matches = ".*", dataset_matches = "Coco.*", mapper_name = "identical_name" },
+    { model_matches = ".*", dataset_matches = "LTD", mapper_name = "identical_name_subset" },
+    { model_matches = ".*", dataset_matches = "Gstaad", mapper_name = "identical_name_subset" },
+]
+
+[dataset_configs]
+"VOC TrainVal" = { root_path = "" }
+"Coco128 Validation" = { root_path = "data/COCO128/val2017", annotations_path = "data/COCO128/annotations/instances_val2017.json" }
+LTD = { root_path = "/home/matz/Work/datasets/LTD/" }
+"Coco Validation" = { root_path = "/run/media/matz/T7/datasets/coco_2017_val/images/val2017", annotations_path = "/run/media/matz/T7/datasets/coco_2017_val/instances_val2017.json" }
+Gstaad = { root_path = "/home/matz/Work/datasets/Gstaad", annotations_path = "/home/matz/Work/datasets/Gstaad/gstaad_first_sample.json" }
+
+[inference_config]
+model_configs = [
+    # YOLO11
+    { url = "http://localhost:5002/yolo11n", batchsize = 10 },
+    { url = "http://localhost:5002/yolo11s", batchsize = 10 },
+    { url = "http://localhost:5002/yolo11m", batchsize = 10 },
+    { url = "http://localhost:5002/yolo11l", batchsize = 10 },
+
+    # YOLO12
+    { url = "http://localhost:5002/yolo12n", batchsize = 10 },
+    { url = "http://localhost:5002/yolo12s", batchsize = 10 },
+    { url = "http://localhost:5002/yolo12m", batchsize = 10 },
+    { url = "http://localhost:5002/yolo12l", batchsize = 10 },
+
+    # masked rcnn
+    { url = "http://localhost:5001", batchsize = 1 },
+]
+
+datasets = ["Coco128 Validation", "Coco Validation"]
+sample_image_count = 50
+
+augmentation_configs = [
+    { name = "Identity" },
+    { name = "Grayscale" },
+    { name = "Brightness", parameter = [
+        0.3,
+        0.5,
+        0.8,
+        1.2,
+        1.5,
+        1.8,
+    ] },
+    { name = "Contrast", parameter = [
+        0.75,
+        0.9,
+        0.95,
+        1.05,
+        1.1,
+        1.25,
+    ] },
+    { name = "JPEG Compression", parameter = [
+        1.0,
+        10.0,
+        20.0,
+        40.0,
+        60.0,
+        80.0,
+        90.0,
+    ] },
+]
