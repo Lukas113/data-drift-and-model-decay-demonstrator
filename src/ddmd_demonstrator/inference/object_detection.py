@@ -509,5 +509,12 @@ def run_inference(config: ObjectDetectionConfig) -> None:
 
 
 if __name__ == "__main__":
-    cfg = ObjectDetectionConfig.load("config.toml")
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description="Interference script for ddmd demonstrator")
+    parser.add_argument("--config", help="configuration file to use")
+
+    args = parser.parse_args()
+
+    cfg = ObjectDetectionConfig.load(args.config)
     run_inference(cfg)

@@ -668,3 +668,31 @@ def get_image_augmentation_by_id(session: Session, id: int) -> ImageAugmentation
     return one(
         session.exec(select(ImageAugmentation).where(ImageAugmentation.id == id))
     )
+
+
+def delete_dataset(session: Session, dataset: Dataset) -> None:
+    """Delete a dataset and all associated objects from DB."""
+    with session.no_autoflush:
+        for gt in dataset.ground_truths:
+            session.delete(gt)
+
+        for run in dataset.runs:
+            for eval_res in run.results:
+                session.delete(eval_res)
+
+            for subset_res in run.subset_results:
+                session.delete(subset_res)
+
+            session.delete(run)
+
+        for sample in dataset.sample_images:
+            session.delete(sample)
+
+        for cat in dataset.categories:
+            session.delete(cat)
+
+        for subset in dataset.subsets:
+            session.delete(subset)
+
+        session.delete(dataset)
+        session.commit()
