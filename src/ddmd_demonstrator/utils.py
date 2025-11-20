@@ -3,10 +3,16 @@
 from base64 import b64decode, b64encode
 from collections.abc import Callable, Iterable
 from itertools import groupby
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from _typeshed import SupportsRichComparison
+    import sys
+
+    if "sphinx" not in sys.modules:
+        from _typeshed import SupportsRichComparison
+    else:
+        # mypy workaround to define SupportsRichComparison for sphinx typing
+        globals()["SupportsRichComparison"] = Any
 
 
 def encode_base64(data: bytes) -> str:

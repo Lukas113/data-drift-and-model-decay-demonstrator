@@ -8,6 +8,7 @@ Welcome to Data Drift and Model Decay Demonstrator's documentation!
    :caption: Contents: 
    
    Readme
+   Reference
 
 
 Indices and tables
