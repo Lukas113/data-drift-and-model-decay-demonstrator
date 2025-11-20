@@ -754,7 +754,7 @@ class LTDDataset(ObjectDetectionDataset):
         assert spring_subset.ids
 
         summer_subset = Subset(
-            "spring",
+            "summer",
             [
                 annotation.img_id
                 for annotation in chain(
