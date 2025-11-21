@@ -29,7 +29,7 @@ model_configs = [
     { url = "http://localhost:5001", batchsize = 1 },
 ]
 
-datasets = ["Coco128 Validation", "Coco Validation"]
+datasets = ["Coco128 Validation", "Gstaad", "LTD"]
 sample_image_count = 50
 
 augmentation_configs = [
