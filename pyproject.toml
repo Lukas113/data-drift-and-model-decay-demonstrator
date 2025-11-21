@@ -14,6 +14,7 @@ dependencies = [
     "more-itertools>=10.8.0",
     "numpy >= 2.2.0",
     "pillow>=12.0.0",
+    "pint>=0.25.2",
     "pycocotools>=2.0.10",
     "pydantic>=2.12.3",
     "pyserde[toml]>=0.23.0",
