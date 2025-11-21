@@ -241,6 +241,7 @@ class Evaluator:
         *,
         bootstrapping_samples: int = 100,
         force: bool = False,
+        verbose: bool = False,
     ) -> None:
         """Evaluate a run.
 
@@ -253,6 +254,7 @@ class Evaluator:
                     whole dataset.
             bootstrapping_samples: nuber of bootstrapping iterations
             force: reevaluate already computed results
+            verbose: print infos
         """
         if not force and (
             (subset is None and run.map50_mean is not None)
@@ -262,6 +264,9 @@ class Evaluator:
             )
         ):
             return
+
+        if verbose:
+            print("evaluating run", run, "subset", subset)
 
         preds = self._get_results_per_image(run, subset=subset)
         targets = self._get_ground_truths_per_image(run.dataset, subset=subset)
@@ -310,22 +315,31 @@ class Evaluator:
     def _check_missing_runs(
         self,
         models: list[DBModel],
-        datasets_or_subsets: list[DBDataset | DBSubset],
+        source_dataset_or_subset: DBDataset | DBSubset,
+        target_datasets_or_subsets: list[DBDataset | DBSubset],
         augmentations: list[DBAugmentation],
     ) -> None:
         """Helper function to check if inference runs are missing.
 
         Args:
             models: list of models to check
-            datasets_or_subsets: list of datasets to check
+            source_dataset_or_subset: source dataset (augmentations are only checked
+                                      for this one)
+            target_datasets_or_subsets: list of datasets to check
             augmentations: list of augmentations to check
 
         Raises:
             RuntimeError: if any missing inference runs are detected
         """
         missing_runs: set[tuple[str, str, str]] = set()
-        for model, dataset_or_subset, augmentation in product(
-            models, datasets_or_subsets, augmentations
+        identity = one(self.list_augmentations(name="Identity"))
+
+        for model, (dataset_or_subset, augmentation) in product(
+            models,
+            chain(
+                [(ds, identity) for ds in target_datasets_or_subsets],
+                [(source_dataset_or_subset, a) for a in augmentations],
+            ),
         ):
             dataset = _get_ds(dataset_or_subset)
             runs = self.list_runs(
@@ -340,9 +354,9 @@ class Evaluator:
 
                 case [DBRun() as run]:
                     if isinstance(dataset_or_subset, DBSubset):
-                        self.evaluate(run, dataset_or_subset)
+                        self.evaluate(run, dataset_or_subset, verbose=True)
                     else:
-                        self.evaluate(run)
+                        self.evaluate(run, verbose=True)
 
                 case _:
                     msg = "expected run to be unique but found multiple runs"
@@ -374,9 +388,7 @@ class Evaluator:
         """
         identity = one(self.list_augmentations("Identity"))
 
-        self._check_missing_runs(
-            models, [source_dataset, *target_datasets], augmentations
-        )
+        self._check_missing_runs(models, source_dataset, target_datasets, augmentations)
 
         fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
 
@@ -440,9 +452,7 @@ class Evaluator:
         """
         identity = one(self.list_augmentations("Identity"))
 
-        self._check_missing_runs(
-            models, [source_dataset, *target_datasets], augmentations
-        )
+        self._check_missing_runs(models, source_dataset, target_datasets, augmentations)
 
         fig, ax = plt.subplots()
 
