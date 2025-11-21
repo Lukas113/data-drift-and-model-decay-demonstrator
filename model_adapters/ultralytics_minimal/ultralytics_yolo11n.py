@@ -17,11 +17,27 @@ model = YOLO("yolo11n.pt")
 
 
 @app.route("/info")
-def info() -> dict[str, str]:
+def info() -> dict[str, Any]:
+    # unfreeze model for calculate_flops to correctly compute param count
+    for layer in model.parameters():
+        layer.requires_grad = True
+
+    flops, macs, params = calculate_flops(
+        model=model,
+        input_shape=(1, 3, 640, 640),
+        output_as_string=False,
+        print_results=False,
+        print_detailed=False,
+    )
+
     return {
         "shortname": "YOLO11n",
         "longname": "Ultralytics YOLO11n",
-        "compute": calculate_flops(model=model.train(), input_shape=(1, 3, 1024, 1024)),
+        "compute": {
+            "flops": flops,
+            "macs": macs,
+            "params": params,
+        },
     }
 
 

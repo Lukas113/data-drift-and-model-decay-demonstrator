@@ -6,6 +6,8 @@ from base64 import b64decode
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
+import torch
+from calflops import calculate_flops
 from flask import Flask, request
 from PIL import Image
 from pydantic import BaseModel
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 
 app = Flask(__name__)
 models: dict[str, YOLO] = {}
+_categories_cache: dict[str, Any] = {}
 
 
 class BoundingBox(BaseModel):
@@ -31,7 +34,12 @@ class BoundingBox(BaseModel):
     def from_xywh_tensor(xywh: Tensor) -> BoundingBox:
         # convert coordinates from center to top left corner
         cx, cy, w, h = xywh
-        return BoundingBox(x=cx - w / 2, y=cy - h / 2, w=w, h=h)
+        return BoundingBox(
+            x=float(cx - w / 2),
+            y=float(cy - h / 2),
+            w=float(w),
+            h=float(h),
+        )
 
 
 class Category(BaseModel):
@@ -45,6 +53,18 @@ class DetectionResult(BaseModel):
     bbox: BoundingBox
 
 
+class ComputeInfo(BaseModel):
+    flops: int
+    macs: int
+    params: int
+
+
+class ModelInfo(BaseModel):
+    longname: str
+    shortname: str
+    compute: ComputeInfo
+
+
 def get_model(name: str) -> YOLO:
     if name not in models:
         models[name] = YOLO(f"{name}.pt")
@@ -53,21 +73,43 @@ def get_model(name: str) -> YOLO:
 
 
 @app.route("/<string:model_name>/info")
-def info(model_name: str) -> dict[str, str]:
-    # get the model just to create a crash in case the model is not valid
-    get_model(model_name)
+def info(model_name: str) -> dict[str, Any]:
+    model = get_model(model_name)
 
-    return {"shortname": model_name, "longname": f"Ultralytics {model_name}"}
+    # unfreeze model for calculate_flops to correctly compute param count
+    for layer in model.parameters():
+        layer.requires_grad = True
+
+    flops, macs, params = calculate_flops(
+        model=model,
+        input_shape=(1, 3, 640, 640),
+        output_as_string=False,
+        print_results=False,
+        print_detailed=False,
+    )
+
+    return ModelInfo(
+        shortname=model_name,
+        longname=f"Ultralytics {model_name}",
+        compute=ComputeInfo(
+            flops=flops,
+            macs=macs,
+            params=params,
+        ),
+    ).model_dump_json()
 
 
 @app.route("/<string:model_name>/categories")
 def categories(model_name: str) -> list[dict[str, Any]]:
     model = get_model(model_name)
-    results: list[Results] = model([Image.new(size=(100, 100), mode="RGB")])
-    return [
-        Category(code=code, description=name).model_dump()
-        for code, name in results[0].names.items()
-    ]
+
+    if model_name not in _categories_cache:
+        results: list[Results] = model([Image.new(size=(100, 100), mode="RGB")])
+        _categories_cache[model_name] = [
+            Category(code=code, description=name).model_dump()
+            for code, name in results[0].names.items()
+        ]
+    return _categories_cache[model_name]
 
 
 @app.route("/<string:model_name>/run", methods=["POST"])
@@ -80,6 +122,8 @@ def run(model_name: str) -> list[list[dict[str, Any]]]:
 
     # run inference on images
     model = get_model(model_name)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device)
     results = model(images, batch=len(images))
 
     # postprocess results
