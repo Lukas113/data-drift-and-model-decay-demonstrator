@@ -212,6 +212,15 @@ class ObjectDetectionRun(SQLModel, table=True):
     results: list["ObjectDetectionEvalResult"] = Relationship(back_populates="run")
     subset_results: list[SubsetResult] = Relationship(back_populates="run")
 
+    def __str__(self) -> str:
+        return " ".join(
+            [
+                f"Run id={self.id} with model={self.model.shortname}",
+                f"on dataset={self.dataset.shortname}",
+                f"and augmentation={self.augmentation}",
+            ]
+        )
+
 
 class ObjectDetectionEvalResult(SQLModel, table=True):
     """Class to store object detection task results in DB."""
