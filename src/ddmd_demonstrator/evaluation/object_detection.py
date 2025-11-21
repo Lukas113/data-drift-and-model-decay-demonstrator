@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from itertools import chain, product
 from multiprocessing import Pool
-from typing import TypedDict, assert_never
+from typing import Literal, TypedDict, assert_never
 
 import numpy as np
 import torch
@@ -374,6 +374,7 @@ class Evaluator:
         source_dataset: DBDataset | DBSubset,
         target_datasets: list[DBDataset | DBSubset],
         augmentations: list[DBAugmentation],
+        kind: Literal["decay", "performance"] = "decay",
     ) -> tuple[Figure, Axes]:
         """Create a spider plot to compare the given models.
 
@@ -382,6 +383,7 @@ class Evaluator:
             source_dataset: reference dataset for model decay
             target_datasets: list of datasets to compare models on
             augmentations: list of augmentations to use for comparison
+            kind: kind of plot to produce, can be "decay" or "performance"
 
         Returns:
             figure and axes objects
@@ -396,16 +398,22 @@ class Evaluator:
         angles = np.linspace(0, 2 * np.pi, num=len(dimensions), endpoint=False)
 
         for model in models:
-            baseline_mean, _std = _get_value(
-                one(
-                    self.list_runs(
-                        model=model,
-                        dataset=_get_ds(source_dataset),
-                        augmentation=identity,
-                    )
-                ),
-                source_dataset,
-            )
+            if kind == "decay":
+                baseline_mean, _std = _get_value(
+                    one(
+                        self.list_runs(
+                            model=model,
+                            dataset=_get_ds(source_dataset),
+                            augmentation=identity,
+                        )
+                    ),
+                    source_dataset,
+                )
+            elif kind == "performance":
+                baseline_mean = 0
+            else:
+                assert_never(kind)
+
             values = [
                 _get_value(
                     one(
@@ -429,6 +437,14 @@ class Evaluator:
         ax.set_xticks(angles, labels=[_get_label(dim) for dim in dimensions])
         ax.set_yticklabels([])
         ax.legend()
+
+        if kind == "decay":
+            ax.set_title("Model Decay")
+        elif kind == "performance":
+            ax.set_title("Model Performance")
+        else:
+            assert_never(kind)
+
         fig.tight_layout()
         return fig, ax
 
@@ -438,6 +454,7 @@ class Evaluator:
         source_dataset: DBDataset | DBSubset,
         target_datasets: list[DBDataset | DBSubset],
         augmentations: list[DBAugmentation],
+        kind: Literal["decay", "performance"] = "decay",
     ) -> tuple[Figure, Axes]:
         """Create a bar plot to compare the given models.
 
@@ -446,6 +463,7 @@ class Evaluator:
             source_dataset: reference dataset for model decay
             target_datasets: list of datasets to compare models on
             augmentations: list of augmentations to use for comparison
+            kind: kind of plot to produce, can be "decay" or "performance"
 
         Returns:
             figure and axes objects
@@ -460,16 +478,24 @@ class Evaluator:
 
         positions = np.arange(len(dimensions)) * len(models) * 1.1
         for i, model in enumerate(models):
-            baseline_mean, baseline_std = _get_value(
-                one(
-                    self.list_runs(
-                        model=model,
-                        dataset=_get_ds(source_dataset),
-                        augmentation=identity,
-                    )
-                ),
-                source_dataset,
-            )
+            if kind == "decay":
+                baseline_mean, baseline_std = _get_value(
+                    one(
+                        self.list_runs(
+                            model=model,
+                            dataset=_get_ds(source_dataset),
+                            augmentation=identity,
+                        )
+                    ),
+                    source_dataset,
+                )
+
+            elif kind == "performance":
+                baseline_mean = baseline_std = 0
+
+            else:
+                assert_never(kind)
+
             values = [
                 _get_value(
                     one(
@@ -508,14 +534,24 @@ class Evaluator:
             labels=[_get_label(dim) for dim in dimensions],
             rotation=90,
         )
-        ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+
+        if kind == "decay":
+            ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+            ax.set_title("Model Decay")
+        elif kind == "performance":
+            ax.set_ylabel(r"Model Performance (mAP50)")
+            ax.set_title("Model Performance")
+        else:
+            assert_never(kind)
+
         fig.tight_layout()
         return fig, ax
 
 
 def visualize_parameterized(
     evaluation_runs: list[DBRun],
-    baseline_runs: list[DBRun],
+    baseline_runs: list[DBRun] | None = None,
+    kind: Literal["decay", "performance"] = "decay",
 ) -> Iterable[tuple[Figure, Axes]]:
     """Visualize model decay for all augmentations with parameters.
 
@@ -524,6 +560,10 @@ def visualize_parameterized(
         baseline_runs: runs to use as baseline. There *must* be at least one per model
         and dataset combination. There *should* be *exactly one* per model and dataset
         combination.
+        kind: kind of plot to produce, can be "decay" or "performance"
+
+    Raises:
+        ValueError: if baseline_runs is not set and kind is `decay`
 
     Yields:
         tuples of figure and axes objects, one per (dataset, augmentation) combination.
@@ -535,7 +575,21 @@ def visualize_parameterized(
         parametrized_augmentation_runs,
         key=lambda run: (run.augmentation.name, run.dataset.longname),
     )
-    baselines_by_model_name = {run.model.longname: run for run in baseline_runs}
+
+    if kind == "decay":
+        if baseline_runs is None:
+            msg = "baseline_runs must be provided if kind is decay"
+            raise ValueError(msg)
+
+        baselines_by_model_name = {
+            run.model.longname: run.map50_mean or float("nan") for run in baseline_runs
+        }
+
+    elif kind == "performance":
+        baselines_by_model_name = {run.model.longname: 0.0 for run in evaluation_runs}
+
+    else:
+        assert_never(kind)
 
     for (aug_name, dataset_name), res in results_by_augmentation_and_dataset.items():
         fig, ax = plt.subplots()
@@ -552,15 +606,29 @@ def visualize_parameterized(
                     for r in sorted_model_results
                 ],
                 [
-                    (r.map50_mean or float("nan"))
-                    - (baselines_by_model_name[name].map50_mean or float("nan"))
+                    (r.map50_mean if r.map50_mean is not None else float("nan"))
+                    - (baselines_by_model_name[name])
                     for r in sorted_model_results
                 ],
                 label=name,
             )
         ax.legend()
-        ax.set_title(f"Dataset {dataset_name} with {aug_name} Augmentation")
-        ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+
+        if kind == "decay":
+            ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+            ax.set_title(
+                f"Model Decay on Dataset {dataset_name} with {aug_name} Augmentation"
+            )
+        elif kind == "performance":
+            ax.set_ylabel(r"Model Performance (mAP50)")
+            ax.set_title(
+                f"Model Performance on Dataset {dataset_name} with {
+                    aug_name
+                } Augmentation"
+            )
+        else:
+            assert_never(kind)
+
         ax.set_xlabel(one({r.augmentation.parameter_name for r in res}))
         fig.tight_layout()
 
