@@ -1,7 +1,6 @@
 """Main evaluation script."""
 
 import json
-import os
 from collections.abc import Sequence
 from itertools import product
 from math import ceil
@@ -379,7 +378,7 @@ def _run_inference_single_augmentation(
         )
     }
 
-    with Pool(min(os.process_cpu_count(), model.batchsize)) as pool:
+    with Pool(min(4, model.batchsize)) as pool:
         # run batchwise inference
         for image_batch, model_targets in tqdm(
             batch(
