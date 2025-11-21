@@ -89,7 +89,7 @@ class ObjectDetectionModel:
         Returns:
             fetched model info
         """
-        response = httpx.get(self.url + "/info")
+        response = httpx.get(self.url + "/info", timeout=None)
         response.raise_for_status()
 
         adapter = TypeAdapter(ModelInfo)
@@ -101,10 +101,29 @@ class ObjectDetectionModel:
         Returns:
             list of all categories fetched from the model
         """
-        response = httpx.get(self.url + "/categories")
+        response = httpx.get(self.url + "/categories", timeout=None)
         response.raise_for_status()
 
         adapter = TypeAdapter(list[Category])
+        result = adapter.validate_python(response.json())
+        return result
+
+    def run_bytes(self, data: bytes) -> Sequence[Sequence[ObjectDetectionResult]]:
+        """Run inference for a batch of data.
+
+        Args:
+            data: images encoded as json string
+
+        Returns:
+            inference results
+        """
+        headers = Headers({"Content-Type": "application/json"})
+        response = httpx.post(
+            self.url + "/run", content=data, headers=headers, timeout=None
+        )
+        response.raise_for_status()
+
+        adapter = TypeAdapter(list[list[ObjectDetectionResult]])
         result = adapter.validate_python(response.json())
         return result
 
@@ -120,13 +139,7 @@ class ObjectDetectionModel:
             inference results
         """
         data = json.dumps(batch, default=pydantic_encoder).encode("ascii")
-        headers = Headers({"Content-Type": "application/json"})
-        response = httpx.post(self.url + "/run", content=data, headers=headers)
-        response.raise_for_status()
-
-        adapter = TypeAdapter(list[list[ObjectDetectionResult]])
-        result = adapter.validate_python(response.json())
-        return result
+        return self.run_bytes(data)
 
     def shutdown(self) -> None:
         """Shut down the inference instance."""

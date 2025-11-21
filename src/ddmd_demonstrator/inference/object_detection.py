@@ -1,10 +1,15 @@
 """Main evaluation script."""
 
+import json
+import os
 from collections.abc import Sequence
 from itertools import product
 from math import ceil
+from multiprocessing import Pool
+from typing import Any
 
 import numpy as np
+from pydantic.json import pydantic_encoder
 from sqlmodel import Session, create_engine
 from tqdm import tqdm
 
@@ -47,6 +52,7 @@ from ddmd_demonstrator.persistance import (
     query_detection_result,
 )
 from ddmd_demonstrator.tasks import (
+    EvaluationImage,
     ModelInfo,
     ObjectDetectionModel,
     ObjectDetectionResult,
@@ -324,6 +330,12 @@ def _store_object_detection_ground_truth(
         session.commit()
 
 
+def _prepare_images(
+    img: EvaluationImage, augmentation: ImageAugmentation
+) -> dict[str, Any]:
+    return augmentation(img).model_dump()
+
+
 def _run_inference_single_augmentation(
     session: Session,
     dataset: ObjectDetectionDataset,
@@ -367,43 +379,47 @@ def _run_inference_single_augmentation(
         )
     }
 
-    # run batchwise inference
-    for image_batch, model_targets in tqdm(
-        batch(
-            dataset,
-            batchsize=model.batchsize,
-            input_filter=lambda image: image.id not in inferred_image_ids,
-        ),
-        total=ceil(len(dataset) / model.batchsize),
-        desc=f"model={db_model.shortname}, dataset={dataset.shortname}, augmentation={
-            augmentation
-        }",
-    ):
-        assert image_batch, "no images in batch"
-        preds = model.run([augmentation(img) for img in image_batch])
-
-        # iterate over batch
-        for image, predictions, ground_truths in zip(
-            image_batch, preds, model_targets, strict=True
+    with Pool(min(os.process_cpu_count(), model.batchsize)) as pool:
+        # run batchwise inference
+        for image_batch, model_targets in tqdm(
+            batch(
+                dataset,
+                batchsize=model.batchsize,
+                input_filter=lambda image: image.id not in inferred_image_ids,
+            ),
+            total=ceil(len(dataset) / model.batchsize),
+            desc=f"model={db_model.shortname}, dataset={
+                dataset.shortname
+            }, augmentation={augmentation}",
         ):
-            # add model results
-            _store_object_detection_results(
-                session,
-                predictions,
-                image_id=image.id,
-                run=db_run,
-                db_categories=db_model_categories,
-            )
+            assert image_batch, "no images in batch"
+            data = json.dumps(
+                list(pool.map(augmentation, image_batch)), default=pydantic_encoder
+            ).encode("ascii")
+            preds = model.run_bytes(data)
 
-            # add ground truth
-            if image.id not in ground_truth_already_stored_image_ids:
-                _store_object_detection_ground_truth(
+            # iterate over batch
+            for image, predictions, ground_truths in zip(
+                image_batch, preds, model_targets, strict=True
+            ):
+                # add model results
+                _store_object_detection_results(
                     session,
-                    ground_truths,
+                    predictions,
                     image_id=image.id,
-                    dataset=db_ds,
-                    db_categories=db_dataset_categories,
+                    run=db_run,
+                    db_categories=db_model_categories,
                 )
+
+                # add ground truth
+                if image.id not in ground_truth_already_stored_image_ids:
+                    _store_object_detection_ground_truth(
+                        session,
+                        ground_truths,
+                        image_id=image.id,
+                        dataset=db_ds,
+                        db_categories=db_dataset_categories,
+                    )
 
 
 def run_inference(config: ObjectDetectionConfig) -> None:
