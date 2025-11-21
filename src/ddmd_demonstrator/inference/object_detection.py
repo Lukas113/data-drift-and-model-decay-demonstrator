@@ -517,11 +517,15 @@ def run_inference(config: ObjectDetectionConfig) -> None:
         # evaluate runs
         e = Evaluator(session)
         for run in tqdm(e.list_runs(), desc="Evaluation"):
-            e.evaluate(run)
+            try:
+                e.evaluate(run)
 
-            # evaluate subsets
-            for sub in run.dataset.subsets:
-                e.evaluate(run, sub)
+                # evaluate subsets
+                for sub in run.dataset.subsets:
+                    e.evaluate(run, sub)
+
+            except Exception as ex:
+                print(ex)
 
 
 if __name__ == "__main__":
