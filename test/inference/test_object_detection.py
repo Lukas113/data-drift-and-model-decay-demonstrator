@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import cast
@@ -43,6 +44,10 @@ from ddmd_demonstrator.tasks import (
 )
 
 
+class YetAnotherIdentityAugmentation(IdentityAugmentation):
+    _name = "YetAnotherIdentityAugmentation"
+
+
 @dataclass
 class DummyModel:
     batchsize: int = 10
@@ -55,6 +60,20 @@ class DummyModel:
             Category(description="foo", code=17),
             Category(description="bar", code=42),
             Category(description="topleft", code=12),
+        ]
+
+    def run_bytes(self, data: bytes) -> Sequence[Sequence[ObjectDetectionResult]]:
+        batch = json.loads(data.decode("ascii"))
+        print(batch)
+        return [
+            [
+                ObjectDetectionResult(
+                    confidence=1,
+                    label=Category(description="topleft", code=12),
+                    bbox=BoundingBox(x=0, y=0, w=1, h=1),
+                )
+            ]
+            for _ in batch
         ]
 
     def run(
@@ -75,9 +94,6 @@ class DummyModel:
 def test_ground_truths_stored_only_once(
     mem_engine: Engine, coco128: ObjectDetectionDataset
 ):
-    class YetAnotherIdentityAugmentation(IdentityAugmentation):
-        _name = "YetAnotherIdentityAugmentation"
-
     with Session(mem_engine) as session:
         model = DummyModel()
 

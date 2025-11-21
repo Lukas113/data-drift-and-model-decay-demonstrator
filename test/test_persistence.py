@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import numpy as np
 from sqlalchemy import Engine
 from sqlmodel import Session, select
@@ -199,3 +201,60 @@ def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
             np.array(db_aug.apply(sample_img)),
             np.array(augmentation(eval_img).decode()),
         )
+
+
+def test_delete_dataset(mem_engine: Engine) -> None:
+    with Session(mem_engine) as sess:
+        assert not get_datasets(sess), "new database must be empty"
+
+        ds = Dataset(
+            longname="longname",
+            shortname="shortname",
+        )
+        sess.add(ds)
+        sess.commit()
+        sess.refresh(ds)
+
+        assert ds.id is not None
+
+        cat = DatasetCategory(dataset_id=ds.id, code=42, name="Answer")
+        model = Model(shortname="yolo", longname="yolo v11 longname")
+        aug = ImageAugmentation(
+            name="SomeAugmentation", parameter=12, parameter_name="intensity"
+        )
+        mapper = LabelMapper(name="my-first-label-mapper")
+        sess.add(model)
+        sess.add(aug)
+        sess.add(mapper)
+        sess.add(cat)
+        sess.commit()
+
+        assert model.id is not None
+        assert aug.id is not None
+        assert mapper.id is not None
+
+        run = ObjectDetectionRun(
+            model_id=model.id,
+            dataset_id=ds.id,
+            augmentation_id=aug.id,
+            label_mapper_id=mapper.id,
+        )
+
+        sess.add(run)
+        sess.commit()
+        assert run.id is not None
+
+        res = ObjectDetectionEvalResult(
+            timestamp=datetime(2027, 1, 12, 13, 29),
+            image_id="image_id",
+            run_id=run.id,
+            category_id=cat.id,
+            index=0,
+            confidence=0.2,
+            bbox_x=31.1,
+            bbox_y=21.1,
+            bbox_w=29.10,
+            bbox_h=10.3,
+        )
+        sess.add(res)
+        sess.commit()
