@@ -1,0 +1,10 @@
+services:
+  ddmd_demonstrator:
+    image: ghcr.io/astral-sh/uv:python3.12-trixie
+    volumes:
+      - .:/workspace
+      - /workspace/.venv
+    ports:
+      - 8877:8888
+    working_dir: /workspace
+    command: bash -c "uv sync --extra jupyter --link-mode=copy && uv run jupyter lab --LabApp.token='' --allow-root --ip=0.0.0.0"

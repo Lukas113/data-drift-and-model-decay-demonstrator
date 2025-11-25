@@ -1,7 +1,10 @@
 [project]
 name = "ddmd_demonstrator"
 description = """Demonstrator for the Data Drift and Model Decay project"""
-authors = [{ name = "Mathias Graf", email = "mathias.graf@fhnw.ch" }]
+authors = [
+    { name = "Mathias Graf", email = "mathias.graf@fhnw.ch" },
+    { name = "Lukas Gehrig", email = "lukas.gehrig@fhnw.ch" },
+]
 readme = "Readme.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
@@ -26,6 +29,17 @@ dependencies = [
     "tqdm>=4.67.1",
 ]
 
+[project.optional-dependencies]
+jupyter = ["ipywidgets>=8.1.8", "jupyterlab>=4.4.10", "pandas>=2.3.3"]
+jupyter-optional = [
+    "jupyterlab-code-formatter>=3.0.2",
+    "jupyterlab-lsp>=5.2.0",
+    "jedi-language-server>=0.46.0",
+    "jupyter-collaboration>=4.1.1",
+    "isort>=7.0.0",
+    "black>=25.11.0",
+]
+
 [dependency-groups]
 dev = [
     # Auto-formatters and static analysis
@@ -47,19 +61,6 @@ dev = [
     "pre-commit >= 3.3.0",
     "hypothesis[numpy]>=6.146.0",
     "types-requests>=2.32.4.20250913",
-]
-jupyter = [
-    "ipywidgets>=8.1.8",
-    "jupyterlab>=4.4.10",
-    "pandas>=2.3.3",
-]
-jupyter-optional = [
-    "jupyterlab-code-formatter>=3.0.2",
-    "jupyterlab-lsp>=5.2.0",
-    "jedi-language-server>=0.46.0",
-    "jupyter-collaboration>=4.1.1",
-    "isort>=7.0.0",
-    "black>=25.11.0",
 ]
 
 [build-system]
