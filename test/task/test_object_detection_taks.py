@@ -1,7 +1,11 @@
 import pytest
 from pydantic import ValidationError
 
-from ddmd_demonstrator.tasks import BoundingBox, Category, ObjectDetectionResult
+from ddmd_demonstrator.task.object_detection import (
+    BoundingBox,
+    Category,
+    ObjectDetectionResult,
+)
 
 
 def test_invalid_detection_result():

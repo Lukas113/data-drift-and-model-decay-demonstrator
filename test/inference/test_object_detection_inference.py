@@ -11,7 +11,7 @@ from sqlmodel import Session
 from ddmd_demonstrator.augmentations.image import (
     IdentityAugmentation,
 )
-from ddmd_demonstrator.dataset import ObjectDetectionDataset
+from ddmd_demonstrator.dataset.object_detection import ObjectDetectionDataset
 from ddmd_demonstrator.inference.object_detection import (
     _run_inference_single_augmentation,
     _store_dataset_category_information,
@@ -23,7 +23,7 @@ from ddmd_demonstrator.inference.object_detection import (
     _store_run_information,
     _store_sample_images,
 )
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.persistence.object_detection import (
     get_augmentation,
     get_augmentations,
     get_dataset_categories,
@@ -34,7 +34,7 @@ from ddmd_demonstrator.persistance import (
     query_detection_ground_truth,
     query_detection_result,
 )
-from ddmd_demonstrator.tasks import (
+from ddmd_demonstrator.task.object_detection import (
     BoundingBox,
     Category,
     EvaluationImage,

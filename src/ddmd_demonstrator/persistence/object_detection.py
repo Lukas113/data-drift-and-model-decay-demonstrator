@@ -1,4 +1,4 @@
-"""Persistance functionality."""
+"""Persistance functionality for object detection."""
 
 from collections.abc import Mapping
 from datetime import datetime

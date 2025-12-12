@@ -5,8 +5,8 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from ddmd_demonstrator.augmentations.image import JPEGAugmentation
-from ddmd_demonstrator.dataset import Coco128Dataset
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.dataset.object_detection import Coco128Dataset
+from ddmd_demonstrator.persistence.object_detection import (
     Dataset,
     DatasetCategory,
     ImageAugmentation,

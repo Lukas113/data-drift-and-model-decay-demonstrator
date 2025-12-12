@@ -1,4 +1,4 @@
-"""Datasets for evaluation tasks."""
+"""Datasets for object detection evaluation tasks."""
 
 import collections
 import json
@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from serde.toml import from_toml, to_toml
 
 from ddmd_demonstrator.registry import Registry
-from ddmd_demonstrator.tasks import (
+from ddmd_demonstrator.task.object_detection import (
     BoundingBox,
     Category,
     EvaluationImage,

@@ -6,7 +6,7 @@ from ddmd_demonstrator.label_mapping import (
     create_identical_name_mapping,
     create_subset_mapping,
 )
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.persistence.object_detection import (
     Dataset as DBDataset,
     DatasetCategory as DBDatasetCategory,
     Model as DBModel,

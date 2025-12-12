@@ -15,7 +15,7 @@ from sqlmodel import Session, select
 from torch import Tensor
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
 
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.persistence.object_detection import (
     Dataset as DBDataset,
     ImageAugmentation as DBAugmentation,
     Model as DBModel,

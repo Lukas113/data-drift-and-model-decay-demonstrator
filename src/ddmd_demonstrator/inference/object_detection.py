@@ -16,8 +16,8 @@ from ddmd_demonstrator.augmentations.image import (
     ImageAugmentation,
     augmentations as image_augmentations,
 )
-from ddmd_demonstrator.config import ObjectDetectionConfig
-from ddmd_demonstrator.dataset import (
+from ddmd_demonstrator.config.object_detection import ObjectDetectionConfig
+from ddmd_demonstrator.dataset.object_detection import (
     DemonstratorDataset,
     ObjectDetectionDataset,
     batch,
@@ -25,7 +25,7 @@ from ddmd_demonstrator.dataset import (
 )
 from ddmd_demonstrator.evaluation.object_detection import Evaluator
 from ddmd_demonstrator.label_mapping import get_mapper_name
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.persistence.object_detection import (
     Dataset as DBDataset,
     DatasetCategory as DBDatasetCategory,
     ImageAugmentation as DBImageAugmentation,
@@ -50,7 +50,7 @@ from ddmd_demonstrator.persistance import (
     query_detection_ground_truth,
     query_detection_result,
 )
-from ddmd_demonstrator.tasks import (
+from ddmd_demonstrator.task.object_detection import (
     EvaluationImage,
     ModelInfo,
     ObjectDetectionModel,

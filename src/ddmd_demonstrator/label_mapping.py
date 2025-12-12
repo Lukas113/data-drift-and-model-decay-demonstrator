@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final, Protocol
 
-from ddmd_demonstrator.config import CategoryMapperConfig
+from ddmd_demonstrator.config.object_detection import CategoryMapperConfig
 from ddmd_demonstrator.registry import Registry
 
 

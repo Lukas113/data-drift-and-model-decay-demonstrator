@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from ddmd_demonstrator.augmentations.image import IdentityAugmentation, augmentations
-from ddmd_demonstrator.tasks import EvaluationImage
+from ddmd_demonstrator.task.object_detection import EvaluationImage
 
 
 def test_parameter_for_non_parameterized_augmentation():

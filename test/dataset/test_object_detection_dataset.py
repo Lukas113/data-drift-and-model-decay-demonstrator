@@ -2,13 +2,13 @@ import os
 from tempfile import TemporaryDirectory
 from typing import cast
 
-from ddmd_demonstrator.dataset import (
+from ddmd_demonstrator.dataset.object_detection import (
     Coco128Dataset,
     DemonstratorDataset,
     ObjectID,
     Subset,
 )
-from ddmd_demonstrator.tasks import EvaluationImage
+from ddmd_demonstrator.task.object_detection import EvaluationImage
 
 
 def test_length(coco128: Coco128Dataset) -> None:

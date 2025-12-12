@@ -9,7 +9,7 @@ from PIL import Image, ImageEnhance
 from PIL.Image import Image as PILImage
 
 from ddmd_demonstrator.registry import Registry
-from ddmd_demonstrator.tasks import EvaluationImage
+from ddmd_demonstrator.task.object_detection import EvaluationImage
 
 
 class ImageAugmentation(ABC):

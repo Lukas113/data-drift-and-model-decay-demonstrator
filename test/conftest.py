@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import Engine
 from sqlmodel import create_engine
 
-from ddmd_demonstrator.dataset import Coco128Dataset
-from ddmd_demonstrator.persistance import (
+from ddmd_demonstrator.dataset.object_detection import Coco128Dataset
+from ddmd_demonstrator.persistence.object_detection import (
     create_db_and_tables,
 )
 

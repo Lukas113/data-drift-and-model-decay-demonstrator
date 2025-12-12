@@ -1,4 +1,4 @@
-"""Definitions of model evaluation interfaces."""
+"""Definitions of object detection model evaluation interfaces."""
 
 import json
 from collections.abc import Sequence

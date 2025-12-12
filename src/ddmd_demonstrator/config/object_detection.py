@@ -1,4 +1,4 @@
-"""Data model for configuration."""
+"""Data model for object detection configuration."""
 
 from __future__ import annotations
 
