@@ -12,14 +12,8 @@ from PIL.Image import Image as PILImage
 from pydantic import AfterValidator, BaseModel, PlainSerializer, TypeAdapter
 from pydantic.json import pydantic_encoder
 
+from ddmd_demonstrator.task.common import ModelInfo
 from ddmd_demonstrator.utils import encode_base64, validate_non_negative
-
-
-class ModelInfo(BaseModel):
-    """Model info object with long and short name."""
-
-    shortname: str
-    longname: str
 
 
 class EvaluationImage(BaseModel):
