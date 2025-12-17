@@ -43,10 +43,10 @@ jupyter-optional = [
 [dependency-groups]
 dev = [
     # Auto-formatters and static analysis
-    "ruff == 0.14.3",
+    "ruff >= 0.14.3",
     # Static analysis
-    "mypy == 1.15.0",
-    "mypy-extensions == 1.0.0",
+    "mypy >= 1.15.0",
+    "mypy-extensions >= 1.0.0",
     # Test framework
     "pytest>=8.4.2",
     "pytest-xdist >= 3.1.0",

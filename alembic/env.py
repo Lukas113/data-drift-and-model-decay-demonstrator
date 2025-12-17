@@ -1,9 +1,9 @@
 from logging.config import fileConfig
 
+from ddmd_demonstrator.persistance import *
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from ddmd_demonstrator.persistance import *
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -3,9 +3,8 @@
 import collections
 import json
 import os
-from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from abc import abstractmethod
+from collections.abc import Callable, Iterable, Sequence
 from glob import glob
 from itertools import chain
 from pathlib import Path
@@ -13,11 +12,10 @@ from typing import Any, ClassVar, Final, Literal, NewType, override
 from warnings import warn
 from xml.etree.ElementTree import Element as ET_Element, parse as ET_parse
 
-import requests
 from PIL import Image
 from pydantic import BaseModel
-from serde.toml import from_toml, to_toml
 
+from ddmd_demonstrator.dataset.common import DemonstratorDataset, ObjectID, Subset
 from ddmd_demonstrator.registry import Registry
 from ddmd_demonstrator.task.object_detection import (
     BoundingBox,
@@ -26,116 +24,11 @@ from ddmd_demonstrator.task.object_detection import (
     ObjectDetectionResult,
 )
 
-ObjectID = NewType("ObjectID", str)
 CategoryID = NewType("CategoryID", str)
 
 
-@dataclass
-class Subset:
-    """Subset of a dataset."""
-
-    name: str
-    ids: list[ObjectID]
-
-
-@dataclass
-class SubsetConfig:
-    """Subset configuration of a dataset."""
-
-    subsets: list[Subset]
-
-
-class DemonstratorDataset[T_in, T_out](ABC):
-    """Base class for demonstrator datasets."""
-
-    _longname: str
-
-    @property
-    @abstractmethod
-    def shortname(self) -> str:
-        """Shorter, more informal name of the dataset."""
-
-    @property
-    def longname(self) -> str:
-        """Longer, formal name of the dataset."""
-        return type(self)._longname
-
-    @abstractmethod
-    def __getitem__(self, index: int) -> tuple[T_in, T_out]: ...
-
-    def get_subsets(self) -> list[Subset]:
-        """Method to get all subsets of a dataset.
-
-        Returns:
-            list of all subsets
-        """
-        return []
-
-    @classmethod
-    def download(cls, url: str, dst: str | Path, chunk_size: int = 128) -> None:
-        """Download utility function.
-
-        Args:
-            url: GET `url`
-            dst: destination path
-            chunk_size: download chunk-size
-        """
-        r = requests.get(url, stream=True)
-        with open(dst, "wb") as fd:
-            for chunk in r.iter_content(chunk_size=chunk_size):
-                fd.write(chunk)
-
-    @classmethod
-    def load_subsets(cls, conf: Path | str | None = None) -> list[Subset]:
-        """Subset definition, where `{<subset-id>:[<did1>, <did2>, ...], ...}`.
-
-        Args:
-            conf: yaml or toml file with subset definition.
-
-        Returns:
-            subsets.
-        """
-        if conf is None:
-            return []
-
-        conf = Path(conf)
-        return from_toml(SubsetConfig, conf.read_text()).subsets
-
-    @classmethod
-    def dump_subsets(
-        cls,
-        conf: Path | str,
-        subsets: list[Subset],
-    ) -> None:
-        """Dumps `subsets` into `conf` toml.
-
-        Args:
-            conf: toml filepath.
-            subsets: subsets `{<subset-id>:[<did1>, <did2>, ...], ...}`.
-        """
-        conf = Path(conf)
-        assert conf.name.endswith(".toml")
-
-        conf.write_text(to_toml(SubsetConfig(subsets)))
-
-    @abstractmethod
-    def __len__(self) -> int: ...
-
-    def __iter__(self) -> Iterator[tuple[T_in, T_out]]:
-        self._current = 0
-        return self
-
-    def __next__(self) -> tuple[T_in, T_out]:
-        if self._current < len(self):
-            res = self[self._current]
-            self._current += 1
-            return res
-        else:
-            raise StopIteration()
-
-
 class ObjectDetectionDataset(
-    DemonstratorDataset[EvaluationImage, list[ObjectDetectionResult]]
+    DemonstratorDataset[tuple[EvaluationImage, list[ObjectDetectionResult]]]
 ):
     """Demonstrator dataset for object detection."""
 
@@ -144,8 +37,8 @@ class ObjectDetectionDataset(
         """Get a list of all categories in the dataset."""
 
 
-def batch[T_in, T_out](
-    dataset: DemonstratorDataset[T_in, T_out],
+def batch_supervised[T_in, T_out](
+    dataset: DemonstratorDataset[tuple[T_in, T_out]],
     batchsize: int,
     input_filter: Callable[[T_in], bool],
     *,
@@ -184,16 +77,16 @@ def batch[T_in, T_out](
         yield accs
 
 
-class DatasetRegistry(Registry[type[DemonstratorDataset[Any, Any]]]):
+class DatasetRegistry(Registry[type[DemonstratorDataset[Any]]]):
     """Registry for all dataset classes."""
 
     @override
     def before_registration(
         self,
-        to_be_registered: type[DemonstratorDataset[Any, Any]],
+        to_be_registered: type[DemonstratorDataset[Any]],
         identifier: str,
         _kwargs: dict[str, Any],
-    ) -> type[DemonstratorDataset[Any, Any]]:
+    ) -> type[DemonstratorDataset[Any]]:
         to_be_registered._longname = identifier
         return to_be_registered
 

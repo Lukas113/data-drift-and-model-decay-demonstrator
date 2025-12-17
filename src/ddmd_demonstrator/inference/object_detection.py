@@ -18,9 +18,8 @@ from ddmd_demonstrator.augmentations.image import (
 )
 from ddmd_demonstrator.config.object_detection import ObjectDetectionConfig
 from ddmd_demonstrator.dataset.object_detection import (
-    DemonstratorDataset,
     ObjectDetectionDataset,
-    batch,
+    batch_supervised,
     datasets,
 )
 from ddmd_demonstrator.evaluation.object_detection import Evaluator
@@ -58,8 +57,8 @@ from ddmd_demonstrator.task.object_detection import (
 )
 
 
-def _store_general_dataset_information[T_in, T_out](
-    session: Session, dataset: DemonstratorDataset[T_in, T_out]
+def _store_general_dataset_information(
+    session: Session, dataset: ObjectDetectionDataset
 ) -> DBDataset:
     if existing_datasets := get_datasets(session, longname=dataset.longname):
         assert all(ds.shortname == dataset.shortname for ds in existing_datasets), (
@@ -381,7 +380,7 @@ def _run_inference_single_augmentation(
     with Pool(min(4, model.batchsize)) as pool:
         # run batchwise inference
         for image_batch, model_targets in tqdm(
-            batch(
+            batch_supervised(
                 dataset,
                 batchsize=model.batchsize,
                 input_filter=lambda image: image.id not in inferred_image_ids,

@@ -3,16 +3,32 @@
 from collections.abc import Mapping
 from datetime import datetime
 from io import BytesIO
+from typing import Final
 
 from more_itertools import first, one
 from PIL import Image, ImageDraw
 from PIL.Image import Image as PILImage
 from PIL.ImageFont import ImageFont as PILImageFont
 from sqlalchemy import Engine
-from sqlmodel import Column, Field, LargeBinary, Relationship, Session, SQLModel, select
+from sqlalchemy.orm import registry
+from sqlmodel import (
+    Column,
+    Field,
+    LargeBinary,
+    Relationship,
+    Session,
+    SQLModel as _SQLModel,
+    select,
+)
 
 from ddmd_demonstrator.augmentations.image import augmentations as image_augmentations
 from ddmd_demonstrator.label_mapping import mappers
+
+OBJECT_DETECTION_REGISTRY: Final = registry()
+
+
+class SQLModel(_SQLModel, registry=OBJECT_DETECTION_REGISTRY):
+    """Base class for object detection orm mapping."""
 
 
 class DatasetCategory(SQLModel, table=True):
@@ -361,7 +377,8 @@ def _draw_detection(
 
 def create_db_and_tables(engine: Engine) -> None:
     """Create database and database tables."""
-    SQLModel.metadata.create_all(engine)
+    tables = list(OBJECT_DETECTION_REGISTRY.metadata.tables.values())
+    SQLModel.metadata.create_all(engine, tables)
 
 
 def get_datasets(session: Session, longname: str | None = None) -> list[Dataset]:

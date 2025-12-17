@@ -9,6 +9,13 @@ from pydantic import BaseModel
 from ddmd_demonstrator.task.common import ModelInfo
 
 
+class Sample(BaseModel):
+    """Class to store text sample with an ID."""
+
+    id: str
+    text: str
+
+
 class Token(BaseModel):
     """Class to hold a token as an int and str representation."""
 
@@ -41,7 +48,7 @@ def _detokenize(url: str, model: str, token: int) -> Token:
     return Token(token=token, token_str=data["prompt"])
 
 
-class ObjectDetectionModel:
+class Model:
     """REST client for model evaluation."""
 
     def __init__(self, url: str, model: str) -> None:

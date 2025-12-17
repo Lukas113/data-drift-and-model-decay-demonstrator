@@ -28,8 +28,8 @@ def commit_dataset(dataset: Dataset, session: Session) -> None:
     session.refresh(dataset)
 
 
-def test_commit_dataset(mem_engine: Engine):
-    with Session(mem_engine) as sess:
+def test_commit_dataset(mem_engine_object_detection: Engine):
+    with Session(mem_engine_object_detection) as sess:
         longname = "foooooooooooo"
         ds = Dataset(shortname="foo", longname=longname)
         commit_dataset(ds, sess)
@@ -42,8 +42,8 @@ def test_commit_dataset(mem_engine: Engine):
         assert datasets[0].id is not None
 
 
-def test_select_all_datasets(mem_engine: Engine):
-    with Session(mem_engine) as sess:
+def test_select_all_datasets(mem_engine_object_detection: Engine):
+    with Session(mem_engine_object_detection) as sess:
         longname = "foooooooooooo"
         first = Dataset(shortname="foo", longname=longname)
         commit_dataset(first, sess)
@@ -61,8 +61,8 @@ def test_select_all_datasets(mem_engine: Engine):
         assert len(res) == 2
 
 
-def test_select_datasets_by_longname(mem_engine: Engine):
-    with Session(mem_engine) as sess:
+def test_select_datasets_by_longname(mem_engine_object_detection: Engine):
+    with Session(mem_engine_object_detection) as sess:
         fst_longname = "first_longname"
         first = Dataset(shortname="foo", longname=fst_longname)
         snd_longname = "second_longname"
@@ -87,8 +87,8 @@ def test_select_datasets_by_longname(mem_engine: Engine):
         assert len(res) == 0
 
 
-def test_select_dataset(mem_engine: Engine):
-    with Session(mem_engine) as sess:
+def test_select_dataset(mem_engine_object_detection: Engine):
+    with Session(mem_engine_object_detection) as sess:
         ds = [
             Dataset(shortname="foo", longname="foooooooooooo"),
             Dataset(shortname="bar", longname="barrrr"),
@@ -107,8 +107,8 @@ def test_select_dataset(mem_engine: Engine):
             assert sel.id is not None
 
 
-def test_commit_result(mem_engine: Engine):
-    with Session(mem_engine) as sess:
+def test_commit_result(mem_engine_object_detection: Engine):
+    with Session(mem_engine_object_detection) as sess:
         ds = Dataset(shortname="coco128", longname="Coco 128 longname")
         model = Model(shortname="yolo", longname="yolo v11 longname")
         aug = ImageAugmentation(
@@ -174,9 +174,9 @@ def test_commit_result(mem_engine: Engine):
         assert res.id is not None
 
 
-def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
+def test_augmentation(mem_engine_object_detection: Engine, coco128: Coco128Dataset):
     eval_img, _ = coco128[0]
-    with Session(mem_engine) as sess:
+    with Session(mem_engine_object_detection) as sess:
         augmentation = JPEGAugmentation(20)
 
         db_aug = ImageAugmentation(
@@ -203,8 +203,8 @@ def test_augmentation(mem_engine: Engine, coco128: Coco128Dataset):
         )
 
 
-def test_delete_dataset(mem_engine: Engine) -> None:
-    with Session(mem_engine) as sess:
+def test_delete_dataset(mem_engine_object_detection: Engine) -> None:
+    with Session(mem_engine_object_detection) as sess:
         assert not get_datasets(sess), "new database must be empty"
 
         ds = Dataset(
