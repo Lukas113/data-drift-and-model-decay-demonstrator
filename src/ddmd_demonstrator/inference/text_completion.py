@@ -38,7 +38,9 @@ from ddmd_demonstrator.persistence.text_completion import (
 from ddmd_demonstrator.task.text_completion import (
     Model,
     ModelInfo,
+    Token,
     TokenPrediction,
+    _ModelProtocol,
 )
 
 
@@ -79,6 +81,7 @@ def _store_samples(
             session.add(db_sample)
 
     session.commit()
+    session.refresh(db_dataset)
 
 
 def _store_augmentation_information(
@@ -136,7 +139,12 @@ def _store_dataset_subset_information(
             assert db_subset.id is not None
 
             for sample_id in subset.ids:
-                db_sample = get_sample_by_original_id(session=session, id=sample_id)
+                db_sample = get_sample_by_original_id(
+                    session=session,
+                    id=sample_id,
+                    dataset=db_dataset,
+                )
+                assert db_sample.id is not None
                 session.add(
                     SampleSubsetLink(sample_id=db_sample.id, subset_id=db_subset.id)
                 )
@@ -174,7 +182,11 @@ def _store_run_information(
 
 
 def _store_token(session: Session, db_model: DBModel, token_str: str) -> int:
-    existing_token_id = get_token_db_id_by_token_str(token_str)
+    existing_token_id = get_token_db_id_by_token_str(
+        session,
+        token_str=token_str,
+        model_id=db_model.id,
+    )
     if existing_token_id is not None:
         return existing_token_id
     else:
@@ -189,21 +201,28 @@ def _store_token(session: Session, db_model: DBModel, token_str: str) -> int:
         return token.id
 
 
-def _evaluate_prediction(pred: list[TokenPrediction]) -> tuple[float, float, int]:
+def _evaluate_prediction(
+    pred: list[TokenPrediction],
+    true: list[Token],
+) -> tuple[float, float, int]:
     top_1_cnt = 0
     top_k_cnt = 0
     k = None
 
-    for tr in pred:
+    for tr, gt in zip(pred[1:], true[1:], strict=True):
         if k is None:
             k = len(tr.predictions)
         else:
-            assert 1 < len(tr.predictions) <= k
+            assert (
+                1 < len(tr.predictions) <= k
+            ), f"expected more than 1 and less than or equal to {k} tokens but found {
+                len(tr.predictions)
+            }"
 
-        if tr.ground_truth.token_str in tr.predictions:
+        if gt.token_str in tr.predictions:
             top_k_cnt += 1
 
-            p = tr.predictions[tr.ground_truth.token_str]
+            p = tr.predictions[gt.token_str]
             if p == max(tr.predictions.values()):
                 top_1_cnt += 1
 
@@ -215,17 +234,21 @@ def _evaluate_prediction(pred: list[TokenPrediction]) -> tuple[float, float, int
 def _store_text_results(
     session: Session,
     db_model: DBModel,
+    db_dataset: DBDataset,
     token_predictions: list[TokenPrediction],
     *,
+    ground_truth_tokens: list[Token],
     sample_id: str,
     run: DBRun,
 ) -> None:
     assert run.id is not None
 
-    sample = get_sample_by_original_id(session, sample_id)
+    sample = get_sample_by_original_id(session, dataset=db_dataset, id=sample_id)
     assert sample.id is not None
 
-    top_1_acc, top_k_acc, k = _evaluate_prediction(token_predictions)
+    top_1_acc, top_k_acc, k = _evaluate_prediction(
+        token_predictions, ground_truth_tokens
+    )
     db_text_result = DBTextResult(
         sample_id=sample.id,
         run_id=run.id,
@@ -239,13 +262,13 @@ def _store_text_results(
 
     assert db_text_result.id is not None
 
-    for res in token_predictions:
+    for res, gt in zip(token_predictions, ground_truth_tokens, strict=True):
         db_res = DBTokenResult(
             text_result_id=db_text_result.id,
             correct_token_id=_store_token(
                 session,
                 db_model,
-                res.ground_truth.token_str,
+                gt.token_str,
             ),
         )
 
@@ -270,7 +293,8 @@ def _run_inference_single_augmentation(
     session: Session,
     dataset: TextCompletionDataset,
     augmentation: Augmentation,
-    model: Model,
+    model: _ModelProtocol,
+    k: int,
 ) -> None:
     """Evaluate the model on the dataset."""
     db_ds = _store_general_dataset_information(session, dataset)
@@ -284,25 +308,30 @@ def _run_inference_single_augmentation(
     assert db_ds.id is not None
     assert db_model.id is not None
 
+    existing_sample_ids = {r.sample.sample_id for r in db_run.results}
+
     for sample in tqdm(dataset):
+        if sample.id in existing_sample_ids:
+            continue
+
         tokens = model.tokenize(sample.text)
 
         acc: list[str] = [tokens[0].token_str]
-        results: list[TokenPrediction] = [
-            TokenPrediction(ground_truth=tokens[0], predictions={})
-        ]
+        results: list[TokenPrediction] = [TokenPrediction(predictions={})]
         for t in tokens[1:]:
             prompt = "".join(acc)
             acc.append(t.token_str)
 
-            results.append(model.predict_next_token(prompt))
+            results.append(model.predict_next_token(prompt, k))
 
         _store_text_results(
             session,
             db_model,
+            db_ds,
             token_predictions=results,
             sample_id=sample.id,
             run=db_run,
+            ground_truth_tokens=tokens,
         )
 
 
@@ -377,6 +406,7 @@ def run_inference(config: TextCompletionConfig) -> None:
                 dataset,
                 augmentation,
                 model,
+                cfg.inference_config.k,
             )
 
         # evaluate runs

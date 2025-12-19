@@ -5,8 +5,10 @@ from itertools import chain, product
 from typing import Literal, TypeAlias, assert_never, cast
 
 import numpy as np
+from htpy import Element, div, span, table, td, th, tr
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.colors import Colormap
 from matplotlib.figure import Figure
 from more_itertools import one
 from sqlmodel import Session
@@ -18,6 +20,8 @@ from ddmd_demonstrator.persistence.text_completion import (
     Run as DBRun,
     Subset as DBSubset,
     SubsetResult as DBSubsetResult,
+    TextResult as DBTextResult,
+    Token as DBToken,
     get_augmentations,
     get_datasets,
     get_models,
@@ -605,3 +609,157 @@ def closed[T](it: list[T]) -> list[T]:
         new list with the first element duplicated to the end
     """
     return [*it, it[0]] if len(it) > 0 else []
+
+
+def _color_to_html(
+    color: tuple[np.float64, np.float64, np.float64, np.float64]
+    | tuple[
+        float,
+        float,
+        float,
+        float,
+    ],
+) -> str:
+    return "#" + "".join([f"{round(channel * 255):02x}" for channel in color])
+
+
+def _visualize_whitespace(s: str) -> str:
+    substitutions = {
+        "\n": "↩",
+        "\r": "↩",
+        " ": "␣",
+        "\t": "⇥",
+    }
+    return "".join([substitutions.get(c, c) for c in s])
+
+
+def _style_pred(
+    preds: tuple[float, DBToken],
+    true: str,
+    colorbars: tuple[Colormap, Colormap],
+) -> Element:
+    log_proba, token = preds
+
+    proba = np.exp(log_proba)
+    assert 0 <= proba <= 1
+    assert isinstance(proba, float)
+
+    is_correct = true == token.token_str
+    cm = colorbars[is_correct]
+    bg = _color_to_html(cm(proba))
+    fg = "white" if proba > 0.7 else "black"
+    border_style = (
+        f"2px solid {_color_to_html(cm(0.7))}" if is_correct else "transparent"
+    )
+    style = f"background: {bg}; color: {fg}; border: {border_style}"
+    tooltip = f"{('✅' if is_correct else '❌')} p={proba:.2g}"
+
+    return td(style=style, title=tooltip)[_visualize_whitespace(token.token_str)]
+
+
+def _create_colorbars(colormaps: tuple[Colormap, Colormap]) -> Element:
+    bars: list[Element] = []
+    for cm, kind in zip(colormaps, ["Correct", "Incorrect"], strict=True):
+        colors = ", ".join(
+            [_color_to_html(col) for col in cm(np.linspace(0, 1, num=5))]
+        )
+        gradient = f"linear-gradient(to right, {colors})"
+        bars.append(
+            div[
+                span(style="font-weight: bold;")[f"{kind} Predictions:"],
+                div(style="display: flex")[
+                    div(style="font-weight: bold;")["0.0"],
+                    div(
+                        style=";".join(
+                            [
+                                "width: 50ex",
+                                "height: 20px",
+                                f"background-image: {gradient}",
+                                "margin: 5px",
+                            ]
+                        )
+                    ),
+                    div(style="font-weight: bold")["1.0"],
+                ],
+            ]
+        )
+    return div[bars]
+
+
+def _get_colormap(key: str) -> Colormap:
+    return assert_not_none(plt.colormaps.get(key))
+
+
+def render_prediction_result(result: DBTextResult, colorblind: bool) -> str:
+    """Render a text prediction result as an html string.
+
+    Args:
+        result: the result to render
+        colorblind: if set to true a deuteranopia friendly color scheme is used
+
+    Returns:
+        html string
+    """
+    k = round(np.median([res.k for res in result.token_results]))
+    true = [r.correct_token.token_str for r in result.token_results]
+    preds = [
+        sorted(
+            [(tp.log_probability, tp.token) for tp in t.token_probabilities],
+            key=lambda t_: t_[0],
+            reverse=True,
+        )
+        for t in result.token_results
+    ]
+
+    colormaps: tuple[Colormap, Colormap] = (
+        (_get_colormap("Reds"), _get_colormap("Greens"))
+        if not colorblind
+        else (_get_colormap("Oranges"), _get_colormap("Blues"))
+    )
+
+    true_html: Element = tr(style="font-size: x-large")[
+        [th[_visualize_whitespace(t)] for t in true]
+    ]
+    pred_html: list[Element] = [
+        tr[
+            td,  # empty cell because we don't try to predict the first token
+            *[
+                _style_pred(p[i], t, colormaps) if i < len(p) else td
+                for p, t in zip(preds, true, strict=True)
+            ],
+        ]
+        for i in range(k)
+    ]
+
+    l = len(result.token_results)  # noqa: E741
+
+    acc = table(style="font-size: medium; font-weight: bold")[
+        tr[
+            td["Top 1"],
+            td[f"{result.top_1_acc:.2f}"],
+            td[f"({round(result.top_1_acc * l)}/{l})"],
+        ],
+        tr[
+            td[f"Top {k}"],
+            td[f"{result.top_k_acc:.2f}"],
+            td[f"({round(result.top_k_acc * l)}/{l})"],
+        ],
+    ]
+
+    return str(
+        div[
+            table[true_html, pred_html],
+            table()[
+                tr(style="font-size: medium; text-align: left")[
+                    th["Colormaps"],
+                    th(style="width: 3ex"),  # dummy column to create distance
+                    th["Accuracy"],
+                ],
+                tr[
+                    td[_create_colorbars(colormaps)],
+                    td,  # dummy again
+                    td[acc],
+                ],
+            ],
+        ]
+    )

@@ -1,9 +1,10 @@
 """Definitions of text completion model evaluation interfaces."""
 
 from functools import cache
+from typing import Protocol
 
 import httpx
-from more_itertools import last
+from more_itertools import first, last
 from pydantic import BaseModel
 
 from ddmd_demonstrator.task.common import ModelInfo
@@ -26,7 +27,6 @@ class Token(BaseModel):
 class TokenPrediction(BaseModel):
     """Class to store token prediction results."""
 
-    ground_truth: Token
     predictions: dict[str, float]
 
 
@@ -46,6 +46,18 @@ def _detokenize(url: str, model: str, token: int) -> Token:
     response.raise_for_status()
     data = response.json()
     return Token(token=token, token_str=data["prompt"])
+
+
+class _ModelProtocol(Protocol):
+    def get_modelinfo(self) -> ModelInfo: ...
+    def tokenize(self, text: str) -> list[Token]: ...
+    def detokenize(self, token: int) -> Token: ...
+
+    def predict_next_token(
+        self,
+        text: str,
+        k: int,
+    ) -> TokenPrediction: ...
 
 
 class Model:
@@ -70,7 +82,7 @@ class Model:
         """
         return ModelInfo(
             longname=self.model,
-            shortname=last(
+            shortname=first(
                 last(
                     self.model.split("/"),
                 ).split("-")
@@ -118,13 +130,32 @@ class Model:
     def predict_next_token(
         self,
         text: str,
+        k: int = 5,
     ) -> TokenPrediction:
         """Run inference for a text sample.
 
         Args:
             text: text sample (should ideally contain more than one token)
+            k: number of token choices to output
 
         Returns:
             completion result
         """
-        raise NotImplementedError()
+        response = httpx.post(
+            url=f"{self.url}/v1/completions",
+            json={
+                "model": self.model,
+                "prompt": text,
+                "max_tokens": 1,
+                "logprobs": k,
+            },
+            timeout=None,
+        )
+        choice = response.json()["choices"][0]
+        preds = choice["logprobs"]["top_logprobs"][0]
+
+        return TokenPrediction(
+            predictions=dict(
+                sorted(preds.items(), key=lambda t: t[1], reverse=True)[:k]
+            )
+        )

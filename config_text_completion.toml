@@ -1,0 +1,20 @@
+[dataset_configs]
+"SwissDial 1.1" = { json_path = "test/data/SwissDial_1.1.json" }
+"SwissDial first 10 samples" = { json_path = "test/data/SwissDial_1.1.json" }
+
+[inference_config]
+model_configs = [
+    { url = "http://localhost:3333", model = "swiss-ai/Apertus-8B-Instruct-2509" },
+]
+
+datasets = ["SwissDial first 10 samples"]
+
+augmentation_configs = [
+    { name = "Identity" },
+    { name = "Missing Character Errors", parameter = [
+        1.0,
+        2.0,
+        3.0,
+        6.0,
+    ] },
+]

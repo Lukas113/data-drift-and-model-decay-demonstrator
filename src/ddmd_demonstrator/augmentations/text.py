@@ -60,6 +60,11 @@ class MissingCharactersAugmentation(Augmentation):
     @override
     def __call__(self, sample: str) -> str:
         assert self.parameter is not None
+
+        # use the sample as the seed to ensure reproduceability
+        # (at least on the same machine)
+        random.seed(sample)
+
         words = sample.split()
         for _ in range(int(self.parameter)):
             i = random.randint(0, len(words) - 1)
@@ -83,6 +88,11 @@ class TranspositionAugmentation(Augmentation):
     @override
     def __call__(self, sample: str) -> str:
         assert self.parameter is not None
+
+        # use the sample as the seed to ensure reproduceability
+        # (at least on the same machine)
+        random.seed(sample)
+
         words = sample.split()
         for _ in range(int(self.parameter)):
             i = random.randint(0, len(words) - 1)

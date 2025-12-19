@@ -32,6 +32,7 @@ class InferenceConfig:
     model_configs: list[ModelConfig]
     datasets: list[str]
     augmentation_configs: list[AugmentationConfig]
+    k: int = 5
 
 
 @dataclass

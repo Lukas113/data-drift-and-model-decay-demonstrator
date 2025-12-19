@@ -28,6 +28,23 @@ def swiss_dial() -> SwissDialDataset:
 
 
 @pytest.fixture
+def swiss_dial_10() -> SwissDialDataset:
+    sd = SwissDialDataset("test/data/SwissDial_1.1.json")
+    sd.samples = sd.samples[:10]
+    sample_ids = {id for id, _ in sd.samples}
+
+    for _, ids in sd._subsets.items():
+        for id in reversed(ids):
+            if id not in sample_ids:
+                ids.remove(id)
+
+    sd._subsets = {name: ids for name, ids in sd._subsets.items() if ids}
+
+    assert len(sd) == 10
+    return sd
+
+
+@pytest.fixture
 def mem_engine_object_detection() -> Engine:
     engine = create_engine("sqlite:///:memory:")
     create_db_and_tables_object_detection(engine)

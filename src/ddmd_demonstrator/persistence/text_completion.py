@@ -182,8 +182,12 @@ class TokenProbability(SQLModel, table=True):
     """Class to store LLM token probabilities."""
 
     id: int | None = Field(default=None, primary_key=True)
+
     token_id: int = Field(foreign_key="token.id")
+    token: Token = Relationship()
+
     log_probability: float
+
     result_id: int = Field(foreign_key="tokenresult.id")
     result: "TokenResult" = Relationship(back_populates="token_probabilities")
 
@@ -402,17 +406,24 @@ def get_augmentation_by_id(session: Session, id: int) -> Augmentation:
     return one(session.exec(select(Augmentation).where(Augmentation.id == id)))
 
 
-def get_sample_by_original_id(session: Session, id: str) -> Sample:
+def get_sample_by_original_id(session: Session, id: str, dataset: Dataset) -> Sample:
     """Get a sample by its original id.
 
     Args:
         session: DB session
+        dataset: the dataset the sample belongs to
         id: original id (given by the dataset)
 
     Returns:
         the sample with the specified id
     """
-    return one(session.exec(select(Sample).where(Sample.sample_id == id)))
+    return one(
+        session.exec(
+            select(Sample)
+            .where(Sample.dataset_id == dataset.id)
+            .where(Sample.sample_id == id)
+        )
+    )
 
 
 @cache
