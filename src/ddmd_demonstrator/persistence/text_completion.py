@@ -4,7 +4,7 @@ from datetime import datetime
 from functools import cache
 from typing import Final
 
-from more_itertools import first, one
+from more_itertools import first, one, only
 from sqlalchemy import Engine
 from sqlalchemy.orm import registry
 from sqlmodel import (
@@ -477,9 +477,30 @@ def get_subset_results(
             SampleSubsetLink.subset_id == subset.id
         )
         stmt = stmt.where(
-            Sample.id.in_(  # type: ignore[union-attr]
+            TextResult.sample_id.in_(  # type: ignore[attr-defined]
                 subset_sample_ids
             )
         )
 
     return list(session.exec(stmt))
+
+
+def get_subset_result(
+    session: Session, run: Run, subset: Subset
+) -> SubsetResult | None:
+    """Get the result of a subset.
+
+    Args:
+        session: DB session
+        run: run to search results for
+        subset: optional subset to select results for
+
+    Returns:
+        result if any
+    """
+    assert subset.id is not None
+    stmt = select(SubsetResult).where(
+        SubsetResult.run_id == run.id, SubsetResult.subset_id == subset.id
+    )
+
+    return only(session.exec(stmt))

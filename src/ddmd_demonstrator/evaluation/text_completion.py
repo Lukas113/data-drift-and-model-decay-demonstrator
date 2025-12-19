@@ -26,6 +26,7 @@ from ddmd_demonstrator.persistence.text_completion import (
     get_datasets,
     get_models,
     get_runs,
+    get_subset_result,
     get_subset_results,
 )
 from ddmd_demonstrator.utils import assert_not_none, sort_and_groupby
@@ -182,20 +183,33 @@ class Evaluator:
         else:
             assert run.id is not None
             assert subset.id is not None
-            subset_res = DBSubsetResult(
-                run_id=run.id,
-                subset_id=subset.id,
-                top_1_acc_mean=top_1_acc_mean,
-                top_1_acc_std=top_1_acc_std,
-                top_k_acc_mean=top_k_acc_mean,
-                top_k_acc_std=top_k_acc_std,
-                k=k,
-            )
 
-            self.session.add(subset_res)
-            self.session.commit()
-            self.session.refresh(subset_res)
-            assert subset_res is not None
+            existing_result = get_subset_result(self.session, run, subset=subset)
+            if existing_result is None:
+                subset_res = DBSubsetResult(
+                    run_id=run.id,
+                    subset_id=subset.id,
+                    top_1_acc_mean=top_1_acc_mean,
+                    top_1_acc_std=top_1_acc_std,
+                    top_k_acc_mean=top_k_acc_mean,
+                    top_k_acc_std=top_k_acc_std,
+                    k=k,
+                )
+                self.session.add(subset_res)
+                self.session.commit()
+                self.session.refresh(subset_res)
+                assert subset_res is not None
+
+            else:
+                existing_result.top_1_acc_mean = top_1_acc_mean
+                existing_result.top_1_acc_std = top_1_acc_std
+                existing_result.top_k_acc_mean = top_k_acc_mean
+                existing_result.top_k_acc_std = top_k_acc_std
+                existing_result.k = k
+
+                self.session.add(existing_result)
+                self.session.commit()
+                self.session.refresh(existing_result)
 
     def _check_missing_runs(
         self,
@@ -429,10 +443,10 @@ class Evaluator:
         )
 
         if kind == "decay":
-            ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+            ax.set_ylabel(rf"Model Decay ($\Delta${metric})")
             ax.set_title("Model Decay")
         elif kind == "performance":
-            ax.set_ylabel(r"Model Performance (mAP50)")
+            ax.set_ylabel(f"Model Performance ({metric})")
             ax.set_title("Model Performance")
         else:
             assert_never(kind)
@@ -445,6 +459,7 @@ def visualize_parameterized(
     evaluation_runs: list[DBRun],
     baseline_runs: list[DBRun] | None = None,
     kind: Literal["decay", "performance"] = "decay",
+    metric: TextCompletionMetricsType = "top_1_acc",
 ) -> Iterable[tuple[Figure, Axes]]:
     """Visualize model decay for all augmentations with parameters.
 
@@ -454,6 +469,7 @@ def visualize_parameterized(
         and dataset combination. There *should* be *exactly one* per model and dataset
         combination.
         kind: kind of plot to produce, can be "decay" or "performance"
+        metric: metric to use
 
     Raises:
         ValueError: if baseline_runs is not set and kind is `decay`
@@ -509,12 +525,12 @@ def visualize_parameterized(
         ax.legend()
 
         if kind == "decay":
-            ax.set_ylabel(r"Model Decay ($\Delta$mAP50)")
+            ax.set_ylabel(rf"Model Decay ($\Delta${metric})")
             ax.set_title(
                 f"Model Decay on Dataset {dataset_name} with {aug_name} Augmentation"
             )
         elif kind == "performance":
-            ax.set_ylabel(r"Model Performance (mAP50)")
+            ax.set_ylabel(f"Model Performance ({metric})")
             ax.set_title(
                 f"Model Performance on Dataset {dataset_name} with {
                     aug_name
@@ -590,13 +606,15 @@ def _get_value(
 
     match dataset_or_subset:
         case DBDataset():
-            return get_metric(run, metric)
+            value = get_metric(run, metric)
+            return value
 
         case DBSubset() as subset:
-            return get_metric(
+            value = get_metric(
                 one(sr for sr in run.subset_results if sr.subset_id == subset.id),
                 metric,
             )
+            return value
 
         case _:
             assert_never()
@@ -659,7 +677,7 @@ def _style_pred(
 
 def _create_colorbars(colormaps: tuple[Colormap, Colormap]) -> Element:
     bars: list[Element] = []
-    for cm, kind in zip(colormaps, ["Correct", "Incorrect"], strict=True):
+    for cm, kind in zip(colormaps, ["Incorrect", "Correct"], strict=True):
         colors = ", ".join(
             [_color_to_html(col) for col in cm(np.linspace(0, 1, num=5))]
         )
@@ -722,7 +740,6 @@ def render_prediction_result(result: DBTextResult, colorblind: bool) -> str:
     ]
     pred_html: list[Element] = [
         tr[
-            td,  # empty cell because we don't try to predict the first token
             *[
                 _style_pred(p[i], t, colormaps) if i < len(p) else td
                 for p, t in zip(preds, true, strict=True)
@@ -748,7 +765,100 @@ def render_prediction_result(result: DBTextResult, colorblind: bool) -> str:
 
     return str(
         div[
+            span(style="font-size: medium")[f"ID: {result.sample.sample_id}"],
             table[true_html, pred_html],
+            table()[
+                tr(style="font-size: medium; text-align: left")[
+                    th["Colormaps"],
+                    th(style="width: 3ex"),  # dummy column to create distance
+                    th["Accuracy"],
+                ],
+                tr[
+                    td[_create_colorbars(colormaps)],
+                    td,  # dummy again
+                    td[acc],
+                ],
+            ],
+        ]
+    )
+
+
+def visualize_prediction_process(
+    result: DBTextResult, augmentation: DBAugmentation, index: int, colorblind: bool
+) -> str:
+    """Render a text prediction result as an html string.
+
+    Args:
+        result: the result to render
+        augmentation: augmentation to use
+        index: positition of token generation to visualize
+        colorblind: if set to true a deuteranopia friendly color scheme is used
+
+    Returns:
+        html string
+    """
+    assert index >= 0
+    assert index <= len(result.token_results)
+
+    k = round(np.median([res.k for res in result.token_results]))
+    true = [r.correct_token.token_str for r in result.token_results]
+    preds = [
+        sorted(
+            [(tp.log_probability, tp.token) for tp in t.token_probabilities],
+            key=lambda t_: t_[0],
+            reverse=True,
+        )
+        for t in result.token_results
+    ]
+
+    colormaps: tuple[Colormap, Colormap] = (
+        (_get_colormap("Reds"), _get_colormap("Greens"))
+        if not colorblind
+        else (_get_colormap("Oranges"), _get_colormap("Blues"))
+    )
+
+    prompt: Element = div(style="font-size: x-large")[
+        augmentation.apply("".join(true[:index]))
+    ]
+
+    ground_truth_col = _color_to_html(colormaps[1](0.7))
+    ground_truth: Element = tr[
+        th(
+            style=f"background: light-gray; font-size: x-large; color: {
+                ground_truth_col
+            }"
+        )[_visualize_whitespace(true[index])]
+    ]
+
+    pred_html: list[Element] = [
+        tr[
+            _style_pred(preds[index][i], true[index], colormaps)
+            if i < len(preds[index])
+            else td,
+        ]
+        for i in range(k)
+    ]
+
+    l = len(result.token_results)  # noqa: E741
+
+    acc = table(style="font-size: medium; font-weight: bold")[
+        tr[
+            td["Top 1"],
+            td[f"{result.top_1_acc:.2f}"],
+            td[f"({round(result.top_1_acc * l)}/{l})"],
+        ],
+        tr[
+            td[f"Top {k}"],
+            td[f"{result.top_k_acc:.2f}"],
+            td[f"({round(result.top_k_acc * l)}/{l})"],
+        ],
+    ]
+
+    return str(
+        div[
+            span(style="font-size: medium")[f"ID: {result.sample.sample_id}"],
+            prompt,
+            table[ground_truth, pred_html],
             table()[
                 tr(style="font-size: medium; text-align: left")[
                     th["Colormaps"],

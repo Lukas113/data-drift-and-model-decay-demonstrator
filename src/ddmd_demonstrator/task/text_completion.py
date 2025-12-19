@@ -110,7 +110,7 @@ class Model:
         data = response.json()
 
         # because of an encoding bug in the vLLM tokenize endpoint
-        # we can not use the "" argument to include the string tokens
+        # we can not use the "return_token_strs" argument to include the string tokens
         # and use the detokenize endpoint instead. Because we need
         # to know the token borders we also need to call detokenize
         # separately for each token

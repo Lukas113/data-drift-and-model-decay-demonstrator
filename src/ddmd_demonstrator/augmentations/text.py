@@ -73,9 +73,9 @@ class MissingCharactersAugmentation(Augmentation):
             if len(w) < 2:
                 continue
 
-            j = random.randint(0, len(w) - 2)
-            if w[j].isalpha() and w[j + 1].isalpha():
-                missspelled = w[:j] + w[j + 1] + w[j] + w[j + 2 :]
+            j = random.randint(0, len(w) - 1)
+            if w[j].isalpha():
+                missspelled = w[:j] + w[j + 1 :]
                 words[i] = missspelled
 
         return " ".join(words)

@@ -28,7 +28,7 @@ class DummyModel:
     def detokenize(self, token: int) -> Token:
         return Token(token=token, token_str=chr(token))
 
-    def predict_next_token(self, text: str) -> TokenPrediction:  # noqa: ARG002
+    def predict_next_token(self, text: str, k: int) -> TokenPrediction:  # noqa: ARG002
         return TokenPrediction(
             predictions={"e": 17.4, "n": 9.78, "i": 7.55, "s": 7.27, "r": 7.00}
         )
@@ -53,7 +53,7 @@ def test_store_samples(
         assert len(db_ds.samples) == 10
 
         for sample in swiss_dial_10:
-            assert get_sample_by_original_id(sess, sample.id)
+            assert get_sample_by_original_id(sess, sample.id, db_ds)
 
 
 def test_run_single_augmentation(
@@ -69,6 +69,7 @@ def test_run_single_augmentation(
             dataset=swiss_dial_10,
             augmentation=identity,
             model=model,
+            k=3,
         )
         db_ds: DBDataset = one(get_datasets(session=sess))
         assert len(db_ds.samples) == len(swiss_dial_10)
@@ -94,6 +95,7 @@ def test_eval(
             dataset=swiss_dial_10,
             augmentation=identity,
             model=model,
+            k=7,
         )
         run = one(get_runs(sess))
 

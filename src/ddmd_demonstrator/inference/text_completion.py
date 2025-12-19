@@ -322,7 +322,7 @@ def _run_inference_single_augmentation(
             prompt = "".join(acc)
             acc.append(t.token_str)
 
-            results.append(model.predict_next_token(prompt, k))
+            results.append(model.predict_next_token(augmentation(prompt), k))
 
         _store_text_results(
             session,
@@ -347,20 +347,6 @@ def run_inference(config: TextCompletionConfig) -> None:
         if dataset_name not in datasets:
             msg = f"Dataset `{dataset_name}` could not be found in dataset registry"
             raise RuntimeError(msg)
-
-    # check models are available
-    for model_cfg in config.inference_config.model_configs:
-        try:
-            Model(url=model_cfg.url, model=model_cfg.model).get_modelinfo()
-
-        except Exception as ex:
-            msg = " ".join(
-                [
-                    f"Error requesting model info from model at `{model_cfg.url}`.",
-                    "Make sure the model base url is correct and the server is running",
-                ]
-            )
-            raise RuntimeError(msg) from ex
 
     # check augmentations are available
     for aug_cfg in config.inference_config.augmentation_configs:
