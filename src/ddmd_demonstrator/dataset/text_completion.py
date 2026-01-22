@@ -108,3 +108,34 @@ class SwissDialDataset10(SwissDialDataset):
     @override
     def shortname(self) -> str:
         return "SwissDial10"
+
+
+@datasets.register("SwissDial first 100 samples")
+class SwissDialDataset100(SwissDialDataset):
+    """Small subset of the SwissDial Dataset."""
+
+    def __init__(self, json_path: str | Path) -> None:
+        """Create a new dataset instance.
+
+        Dataset and annotations:
+        `https://mtc.ethz.ch/publications/open-source/swiss-dial.html`
+
+        Args:
+            json_path: path to text annotations json
+        """
+        super().__init__(json_path)
+        self.samples = self.samples[: 100 * len(self._subsets)]
+
+        sample_ids = {id for id, _ in self.samples}
+
+        for _, ids in self._subsets.items():
+            for id in reversed(ids):
+                if id not in sample_ids:
+                    ids.remove(id)
+
+        self._subsets = {name: ids for name, ids in self._subsets.items() if ids}
+
+    @property
+    @override
+    def shortname(self) -> str:
+        return "SwissDial100"
